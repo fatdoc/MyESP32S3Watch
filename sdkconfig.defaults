@@ -1,0 +1,53 @@
+# Workaround for GCC 14.2.0 compiler crash on esp_lcd_panel_rgb.c
+# Since this project doesn't use LCD RGB panels, we can safely reduce optimization
+# or you can try building in ESP-IDF CMD environment with: idf.py build
+
+# LVGL + WiFi/MQTT 固件超过默认 single_app 1MB，改用自定义 OTA 双分区（partitions.csv）
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# OneNET 的升级包下载地址是 http://（不是 https），
+# esp_https_ota 默认只允许 https，这里放开 http。
+CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP=y
+
+# 新固件启动后由 OTA_Init() 标记有效；若启动失败，bootloader 可回滚到旧分区
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# 板载 16MB Flash + 8MB PSRAM（Octal + 自动检测容量，与常见手表模组一致）
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+
+# LVGL + 显示 flush 栈较深，默认 3584 易栈溢出表现为“点按钮就重启”
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384
+
+# 托管 LVGL 以 Kconfig 为准，需打开多档 Montserrat 字库（与 lv_ui.c 一致）
+CONFIG_LV_FONT_MONTSERRAT_12=y
+CONFIG_LV_FONT_MONTSERRAT_16=y
+CONFIG_LV_FONT_MONTSERRAT_18=y
+CONFIG_LV_FONT_MONTSERRAT_20=y
+CONFIG_LV_FONT_MONTSERRAT_22=y
+CONFIG_LV_FONT_MONTSERRAT_24=y
+CONFIG_LV_FONT_MONTSERRAT_28=y
+CONFIG_LV_FONT_MONTSERRAT_32=y
+CONFIG_LV_FONT_MONTSERRAT_48=y
+CONFIG_LV_FONT_DEFAULT_MONTSERRAT_16=y
+
+# 滑动卡顿主因是 SPI 10MHz（已改 80MHz）；下列 LVGL/任务优化不必还原，仍减轻 CPU 与脏区。
+# LV_DEF_REFR_PERIOD：可 8~16ms 权衡流畅与功耗；设更小不会突破 SPI+LVGL 合成耗时决定的实际 FPS。
+CONFIG_LV_DEF_REFR_PERIOD=8
+
+# ---------------- 功耗优化 ----------------
+# 默认 Debug(-Og) 会让 LVGL 渲染与传感器运算多花 30~50% CPU 时间；
+# 3.4MB 固件跑在 240MHz 上，这部分是纯白烧的。改 PERF 即 -O2。
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+
+# WiFi 每次从 modem sleep 唤醒都要执行驱动代码；放进 IRAM 可省掉一次 Flash 取指，
+# 缩短唤醒时间 ⇒ 降低连网平均电流。
+CONFIG_ESP_WIFI_SLP_IRAM_OPT=y
+# 唤醒后保持活跃的时间：默认 50ms 偏保守，20ms 足够发完一帧 MQTT。
+# 802.11 省电模式下 AP 会缓存发往本机的帧，缩短活跃时间不会丢包，只增加一点往返延迟。
+CONFIG_ESP_WIFI_SLP_DEFAULT_MIN_ACTIVE_TIME=20
+
+# 打开电源管理框架：只有打开它，运行期才能用 esp_pm_configure() 切换
+# "降频 + light sleep" 档位（睡眠模式用）。正常模式下配置成 max=min=240MHz
+# 且关闭 light sleep，行为与不启用时一致。
+CONFIG_PM_ENABLE=y

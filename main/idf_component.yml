@@ -1,0 +1,3 @@
+## 托管组件：LVGL 9 用于手表 UI
+dependencies:
+  lvgl/lvgl: "~9.2.0"

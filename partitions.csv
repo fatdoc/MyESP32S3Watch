@@ -1,0 +1,12 @@
+# ESP32-S3 16MB Flash。
+# GUI Guider 界面包含多张 240x280 全屏背景图与设计字体，固件超出默认 1.5MB app 分区，
+# 因此每个 app 分区给到 6MB；OTA 需要 ota_0 / ota_1 两个分区 + otadata。
+# storage：SPIFFS，放用户自定义壁纸（240x280 RGB565 = 134400 字节）+ 以后可放表盘/字库。
+#          位置 0xC20000 ~ 0x1000000，刚好用完剩下的 3.875MB。
+# Name,   Type, SubType, Offset,   Size,     Flags
+nvs,      data, nvs,     0x9000,   0x6000
+phy_init, data, phy,     0xf000,   0x1000
+otadata,  data, ota,     0x10000,  0x2000
+ota_0,    app,  ota_0,   0x20000,  0x600000
+ota_1,    app,  ota_1,   0x620000, 0x600000
+storage,  data, spiffs,  0xC20000, 0x3E0000

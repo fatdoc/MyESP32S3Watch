@@ -1,0 +1,4632 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#eef2f8">
+<meta name="format-detection" content="telephone=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>ESP32S3多功能健康监测手表 · 云端看板</title>
+<style>
+  :root{
+    --bg:#eef2f8; --card:#fff; --ink:#0f172a; --ink2:#64748b; --ink3:#9aa6b6;
+    --line:#e9eef5; --brand:#2563eb; --green:#10b981; --red:#ef4444; --amber:#f59e0b;
+    --r-xl:20px; --r-md:12px;
+    --sh-sm:0 1px 3px rgba(15,23,42,.06);
+    --sh-md:0 6px 24px rgba(15,23,42,.08);
+    --sh-lg:0 18px 48px rgba(15,23,42,.14);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0}
+  /* 背景挂在 html 上：手机里铺满整屏；桌面上预览时左右也不会出现一条白边 */
+  html{
+    background:
+      radial-gradient(900px 480px at 8% -8%, #e2edff 0%, rgba(226,237,255,0) 62%),
+      radial-gradient(820px 420px at 100% 0%, #e3fbf3 0%, rgba(227,251,243,0) 58%),
+      linear-gradient(160deg,#f3f6fb 0%,#eef2f8 46%,#f7f9fc 100%);
+    background-attachment:fixed;
+  }
+  body{
+    /* 打包成手机 APP：整页按手机单列排（桌面上也是居中的一条手机宽度，不再是 900 宽大屏） */
+    width:100%;max-width:430px;margin:0 auto;overflow-x:hidden;
+    padding:calc(14px + env(safe-area-inset-top,0px)) 14px calc(26px + env(safe-area-inset-bottom,0px));
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    min-height:100vh;min-height:100dvh;
+    background:transparent;
+  }
+
+  /* ---------- 顶部 ---------- */
+  .hdr{
+    display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between;
+    background:var(--card);border-radius:var(--r-xl);box-shadow:var(--sh-md);
+    padding:16px 18px;margin-bottom:14px;border:1px solid rgba(255,255,255,.7);
+  }
+  .brand{display:flex;align-items:center;gap:12px;min-width:0}
+  .logo{
+    width:44px;height:44px;border-radius:14px;flex:none;
+    background:linear-gradient(135deg,#3b82f6,#2563eb);
+    display:grid;place-items:center;color:#fff;box-shadow:0 8px 18px rgba(37,99,235,.28);
+  }
+  .logo svg{width:23px;height:23px}
+  .bt{min-width:0}
+  .bt h1{font-size:clamp(15.5px,4vw,17px);line-height:1.25;margin:0;font-weight:800;letter-spacing:-.01em;overflow-wrap:anywhere}
+  .bt p{margin:3px 0 0;font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bt p b{color:#8290a3;font-weight:600}
+  .hright{display:flex;align-items:center;gap:10px;margin-left:auto}
+  /* 首页顶部的设备切换下拉框 */
+  .devsel{max-width:150px;height:34px;padding:0 8px;border:1px solid var(--line);
+    border-radius:10px;background:#fff;color:var(--ink);font-size:12px;font-weight:700;
+    cursor:pointer;outline:none;flex:none}
+  .devsel:focus{border-color:#93c5fd;box-shadow:0 0 0 3px rgba(59,130,246,.12)}
+  .st{
+    display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border-radius:999px;
+    font-size:12.5px;font-weight:700;background:#f1f5f9;color:#94a3b8;white-space:nowrap;
+    transition:.25s;
+  }
+  .st.on{background:#ecfdf5;color:#059669}
+  .st.off{background:#fef2f2;color:#dc2626}
+  .dot{width:8px;height:8px;border-radius:50%;background:#cbd5e1;display:inline-block}
+  .dot.on{background:var(--green);box-shadow:0 0 8px rgba(16,185,129,.55);animation:pulse 1.8s ease-in-out infinite}
+  .dot.off{background:#e2e8f0}
+  @keyframes pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.55);opacity:.55}}
+  .iconbtn{
+    width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:#f8fafc;
+    display:grid;place-items:center;cursor:pointer;color:#64748b;transition:.2s;flex:none;
+  }
+  .iconbtn:hover{background:#fff;box-shadow:var(--sh-sm);color:var(--brand)}
+  .iconbtn svg{width:18px;height:18px}
+
+  /* ---------- 报警条 ---------- */
+  .banner{
+    display:none;margin-bottom:14px;padding:12px 14px;border-radius:14px;font-size:13px;line-height:1.6;
+    background:#fff1f2;color:#be123c;border:1px solid #fecdd3;box-shadow:var(--sh-sm);
+  }
+  .banner.show{display:block;animation:fui .3s ease}
+  @keyframes fui{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+
+  /* ---------- 区块标题 ---------- */
+  .secttl{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 2px 10px}
+  .secttl h2{margin:0;font-size:14.5px;font-weight:800;letter-spacing:.01em}
+  .secttl span{font-size:11.5px;color:var(--ink3)}
+
+  /* ---------- 指标卡片 ---------- */
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:16px}
+  .card{
+    position:relative;background:var(--card);border-radius:var(--r-xl);padding:14px 14px 12px;
+    border:1px solid var(--line);border-left:4px solid var(--c,#2563eb);
+    box-shadow:var(--sh-sm);cursor:pointer;transition:.22s;
+    display:flex;flex-direction:column;gap:10px;overflow:hidden;
+  }
+  .card::after{
+    content:"";position:absolute;right:-34px;top:-34px;width:95px;height:95px;border-radius:50%;
+    background:var(--c,#2563eb);opacity:.05;pointer-events:none;
+  }
+  .card:hover{transform:translateY(-3px);box-shadow:var(--sh-lg);border-color:#dfe7f2}
+  .card:active{transform:scale(.985)}
+  .card.alert{background:linear-gradient(180deg,#fff7f7,#fff);border-color:#fecaca;border-left-color:var(--red)!important}
+  .card.alert::after{opacity:.08}
+  .chead{display:flex;align-items:center;gap:10px;min-width:0}
+  .ci{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;flex:none}
+  .ci svg{width:21px;height:21px}
+  .ct{min-width:0}
+  .ck{font-size:13px;font-weight:700;color:#475569;white-space:nowrap}
+  .csub{font-size:10.5px;color:#b1bccb;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .awarn{
+    margin-left:auto;font-size:10px;font-weight:700;color:#dc2626;background:#fee2e2;
+    border-radius:999px;padding:3px 8px;flex:none;
+  }
+  /* 软提醒：只是提示一下，不表示报警 */
+  .awarn.soft{color:#b45309;background:#fef3c7}
+  .cval{display:flex;align-items:baseline;gap:3px;margin-top:2px}
+  .cv{font-size:33px;font-weight:800;line-height:1.08;letter-spacing:-.035em;color:var(--ink);font-variant-numeric:tabular-nums}
+  .cv.sm{font-size:25px;letter-spacing:-.02em}
+  .card.alert .cv{color:#dc2626}
+  .cu{font-size:12px;font-weight:600;color:#a6b1c0;margin-left:2px}
+  .cfoot{font-size:10px;color:#b8c2cf;display:flex;align-items:flex-start;gap:5px;margin-top:auto;line-height:1.45;flex-wrap:wrap}
+  .cfoot::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--c,#2563eb);opacity:.55}
+
+  /* ---------- 操作区 ---------- */
+  .ctl{
+    background:var(--card);border-radius:var(--r-xl);box-shadow:var(--sh-md);
+    border:1px solid rgba(255,255,255,.7);padding:16px 18px;
+  }
+  .ctlhead{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between}
+  .ctlhead h3{margin:0;font-size:14px;font-weight:800;color:#334155}
+  .ctlhead p{margin:3px 0 0;font-size:11.5px;color:var(--ink3);line-height:1.5}
+  .bar{display:flex;gap:9px;flex-wrap:wrap}
+  .btn{
+    border:1px solid var(--line);border-radius:12px;padding:10px 16px;font-size:13.5px;font-weight:700;
+    cursor:pointer;background:#fff;color:#475569;box-shadow:var(--sh-sm);transition:.18s;
+    display:inline-flex;align-items:center;gap:7px;
+  }
+  .btn svg{width:15px;height:15px}
+  .btn:active{transform:scale(.97)}
+  .btn.primary{
+    background:linear-gradient(135deg,#3b82f6,#2563eb);color:#fff;border:0;
+    box-shadow:0 8px 18px rgba(37,99,235,.26);
+  }
+  .btn.primary:hover{filter:brightness(1.05)}
+  .btn:disabled{opacity:.6;cursor:not-allowed}
+  .foot{font-size:11px;color:#a9b4c2;text-align:center;margin-top:16px;line-height:1.8}
+
+  /* 文字消息发送 */
+  .msgsend{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+  .msgsend h4{margin:0 0 8px;font-size:13px;font-weight:800;color:#334155}
+  .msgsend textarea{
+    width:100%;min-height:92px;resize:vertical;padding:11px 12px;border:1px solid var(--line);
+    border-radius:12px;font-family:inherit;font-size:14px;line-height:1.6;color:var(--ink);
+    background:#f9fbfe;outline:none;transition:.18s;
+  }
+  .msgsend textarea:focus{border-color:#93c5fd;background:#fff;box-shadow:0 0 0 3px rgba(59,130,246,.12)}
+  .msgbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px;flex-wrap:wrap}
+  /* 消息图片：固定 160×90，和手表端解码尺寸一致 */
+  .msgimgrow{display:flex;gap:10px;align-items:center;margin-top:10px}
+  .msgimgrow canvas{
+    width:96px;height:54px;border-radius:8px;border:1px solid var(--line);
+    background:#eef2f7;flex:none;display:block;
+  }
+  .msgimgbtns{flex:1;display:flex;flex-direction:column;gap:6px}
+  .msgimgbtns .btn{padding:8px 10px}
+  .counter{font-size:11.5px;color:var(--ink3)}
+
+  /* ---------- 弹窗 ---------- */
+  .mask{
+    position:fixed;inset:0;z-index:40;background:rgba(15,23,42,.5);backdrop-filter:blur(5px);
+    display:none;align-items:center;justify-content:center;padding:16px;
+  }
+  .mask.show{display:flex}
+  .sheet{
+    width:100%;max-width:430px;max-height:88vh;overflow-y:auto;overflow-x:hidden;
+    background:#fff;border-radius:var(--r-xl);
+    box-shadow:0 24px 70px rgba(15,23,42,.3);animation:msi .28s ease;
+    scrollbar-width:none;-ms-overflow-style:none;      /* 取消右侧竖直滚动条 */
+  }
+  .sheet::-webkit-scrollbar{width:0;height:0}
+  @keyframes msi{from{opacity:0;transform:translateY(22px) scale(.97)}to{opacity:1;transform:none}}
+  .sheet h3{
+    margin:0;font-size:16px;font-weight:800;padding:16px 18px;border-bottom:1px solid var(--line);
+    display:flex;align-items:center;gap:10px;position:sticky;top:0;background:rgba(255,255,255,.96);
+    backdrop-filter:blur(6px);z-index:2;border-radius:var(--r-xl) var(--r-xl) 0 0;
+  }
+  .sheet h3 span{flex:1}
+  .sheet h3 .swipehint{flex:none;font-size:10.5px;font-weight:600;color:#b8c2cf;margin-right:2px}
+  .x{
+    width:32px;height:32px;border-radius:10px;border:0;background:#f1f5f9;color:#64748b;
+    font-size:17px;line-height:1;cursor:pointer;flex:none;transition:.18s;
+  }
+  .x:hover{background:#e2e8f0;color:#334155}
+  .sbody{padding:16px 18px 20px}
+  label{display:block;font-size:11.5px;font-weight:700;color:#7b889b;margin:0 0 5px}
+  input{
+    width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:11px;font-size:14px;
+    background:#f9fbfe;color:var(--ink);outline:none;transition:.18s;
+  }
+  input:focus{border-color:#93c5fd;background:#fff;box-shadow:0 0 0 3px rgba(59,130,246,.12)}
+  /* 历史回溯滑块：必须盖掉上面通用 input 的边框/内边距，否则会变成一条带框输入条 */
+  .histbar{margin:10px 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#f9fbfe}
+  .histhead{display:flex;justify-content:space-between;align-items:center;
+    font-size:11.5px;font-weight:700;color:#7b889b;margin-bottom:2px}
+  .histhead b{color:var(--brand);font-weight:800;font-size:12px}
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;width:100%;height:6px;padding:0;border:0;
+    border-radius:999px;background:#e2e8f0;margin:8px 0 4px;box-shadow:none;
+  }
+  input[type=range]:focus{box-shadow:none;background:#e2e8f0;border:0}
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:18px;height:18px;border-radius:50%;
+    background:var(--brand);border:3px solid #fff;box-shadow:0 1px 4px rgba(37,99,235,.45);cursor:pointer;
+  }
+  input[type=range]::-moz-range-thumb{
+    width:18px;height:18px;border-radius:50%;background:var(--brand);
+    border:3px solid #fff;box-shadow:0 1px 4px rgba(37,99,235,.45);cursor:pointer;
+  }
+  .hint{font-size:11px;color:#a9b4c2;line-height:1.7;margin-top:10px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .kv{
+    display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;
+    font-size:13px;color:var(--ink2);border-bottom:1px dashed var(--line);
+  }
+  .kv:last-child{border-bottom:0}
+  .kv b{color:var(--ink);font-size:13.5px;font-weight:700;text-align:right;max-width:70%;line-height:1.45}
+  /* 采样记录：横向滑动的时间列表（每张卡片一个采样点） */
+  .pts{margin-top:10px}
+  .ptshead{display:flex;align-items:center;justify-content:space-between;
+    font-size:11.5px;font-weight:700;color:#7b889b;margin-bottom:8px}
+  .ptshead span.n{font-weight:600;color:#a9b4c2}
+  .ptsview{display:block;max-height:200px;overflow-y:auto;overflow-x:hidden;padding:2px 2px 2px;
+    -webkit-overflow-scrolling:touch;touch-action:pan-y;
+    scrollbar-width:none;-ms-overflow-style:none}   /* 竖向滚动看同一段；横向手势给"看时间线" */
+  .ptsview::-webkit-scrollbar{display:none}
+  .ptitem{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:9px;background:#f7fafd;
+    border:1px solid var(--line);margin-bottom:6px}
+  .ptitem .pd{font-size:9.5px;color:#9aa7b8;letter-spacing:.2px;white-space:nowrap;flex:none}
+  .ptitem .pt2{font-size:12.5px;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;
+    white-space:nowrap}
+  .ptitem .pv{font-size:11px;font-weight:700;color:#5b6b80;margin-left:auto;white-space:nowrap;text-align:right}
+  .ptitem.alert{background:#fff6f6;border-color:#f8d4d4}
+  .ptitem.alert .pv{color:#dc2626}
+  .ptempty{font-size:11.5px;color:#a9b4c2;padding:10px 0;line-height:1.6}
+  canvas{width:100%;height:168px;display:block;margin-top:10px;border-radius:14px;background:#fbfdff}
+  .msg{font-size:12px;margin-top:10px;min-height:16px;font-weight:600}
+  .msg.ok{color:#059669}
+  .msg.err{color:#dc2626}
+  .note{font-size:11px;color:#a9b4c2;line-height:1.6;background:#f8fafc;border:1px dashed var(--line);
+    border-radius:12px;padding:10px 12px;margin-top:12px}
+
+  /* 小字说明统一隐藏（答辩时口头讲，界面上只留数据）。
+   * 保留：.msg（下发成功/失败反馈）、.captext（容量数字）、.stepaxis（坐标） */
+  .hint, .note, .swipehint, .stephint, .switchrow .s { display:none !important; }
+
+  /* ---------- 固件升级 ---------- */
+  .otabox{margin-top:14px;padding:14px 14px 12px;border-radius:14px;background:#f8fafc;border:1px solid var(--line)}
+  .otarow{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:#7b889b;margin-bottom:9px}
+  .otarow b{font-size:13px;font-weight:800;color:var(--ink)}
+  .pbar{height:8px;border-radius:99px;background:#e6edf6;overflow:hidden;transition:.25s}
+  .pbar i{display:block;height:100%;width:0;border-radius:99px;background:#22c55e;transition:width .45s ease}
+
+  /* ---------- 小电视壁纸库 ---------- */
+  .switchrow{display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:9px 11px;border-radius:11px;background:#fff;border:1px solid var(--line);margin-bottom:9px}
+  .switchrow .t{font-size:12.5px;font-weight:800;color:#334155}
+  .switchrow .s{font-size:11.5px;color:#94a3b8;margin-top:1px}
+  .switch{position:relative;width:48px;height:27px;border-radius:99px;background:#cbd5e1;
+    transition:.2s;cursor:pointer;flex:none}
+  .switch i{position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;
+    background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:.2s}
+  .chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:none;padding:6px 11px;border-radius:99px;border:1px solid var(--line);background:#fff;
+    font-size:12px;color:#5b6474;cursor:pointer;white-space:nowrap}
+  .chip.on{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:700}
+  .wpgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:7px;
+    max-height:44vh;overflow-y:auto;padding-right:2px;overscroll-behavior:contain}
+  .wpcard{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;
+    background:#fff;cursor:pointer;transition:.12s}
+  .wpcard img{width:100%;display:block;aspect-ratio:7/6;object-fit:cover}
+  .wpcard .nm{padding:3px 2px;font-size:10.5px;line-height:1.15;text-align:center;color:var(--ink);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .wpcard .tick{position:absolute;top:3px;right:3px;width:17px;height:17px;border-radius:50%;
+    background:rgba(255,255,255,.85);border:1px solid #cbd5e1;color:#fff;font-size:11px;
+    line-height:15px;text-align:center;transition:.12s}
+  .wpcard.on{border-color:#2563eb;box-shadow:0 0 0 2px rgba(37,99,235,.3)}
+  .wpcard.on .tick{background:#2563eb;border-color:#2563eb}
+  .seg{display:flex;background:#eef2f7;border-radius:11px;padding:3px;margin-bottom:9px}
+  .seg button{flex:1;border:0;background:transparent;padding:8px 0;border-radius:9px;font-size:12.5px;
+    color:#5b6474;font-weight:700;cursor:pointer;transition:.15s}
+  .seg button.on{background:#fff;color:#2563eb;box-shadow:0 1px 3px rgba(15,23,42,.12)}
+  .cap{margin-top:10px}
+  .capbar{height:6px;border-radius:99px;background:#e6edf6;overflow:hidden}
+  .capbar i{display:block;height:100%;width:0;background:#2563eb;transition:width .3s,background .3s}
+  .captext{display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;margin-top:4px}
+
+/* ================= 分屏 ================= */
+.view{display:none}
+.view.on{display:block;animation:vin .18s ease}
+@keyframes vin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+.entryrow{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0 4px}
+.entry{display:flex;flex-direction:column;gap:4px;padding:14px;border:1px solid var(--line);
+  border-radius:16px;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.05);
+  cursor:pointer;text-align:left;font-family:inherit;transition:border-color .15s,transform .1s}
+.entry:hover{border-color:#bcd2f7}
+.entry:active{transform:scale(.985)}
+.entry .ico{width:36px;height:36px;border-radius:11px;background:#e8eefc;color:#2563eb;
+  display:flex;align-items:center;justify-content:center;margin-bottom:8px}
+.entry b{font-size:15px;color:var(--ink);font-weight:600}
+.entry span{font-size:12px;color:#8a94a6;line-height:1.45}
+
+.vhead{display:flex;align-items:center;gap:10px;margin:2px 0 14px}
+.vhead h2{font-size:17px;margin:0;font-weight:600}
+.back{border:1px solid var(--line);background:#fff;border-radius:11px;padding:7px 13px;
+  font-size:13px;cursor:pointer;font-family:inherit;color:var(--ink)}
+.back:hover{background:#f3f6fb}
+
+/* 提示条做成全局 toast，任何界面都能看到 */
+#otaMsg{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;
+  max-width:min(560px,92vw);box-shadow:0 8px 26px rgba(0,0,0,.14);margin:0}
+#otaMsg:empty{display:none}
+
+  /* ---------- AI 健康分析 ---------- */
+  .ai{position:relative;overflow:hidden;background:var(--card);border:1px solid var(--line);
+    border-radius:var(--r-xl);box-shadow:var(--sh-sm);padding:15px 15px 13px;margin:4px 0 0}
+  .ai::before{content:"";position:absolute;right:-46px;top:-54px;width:132px;height:132px;border-radius:50%;
+    background:linear-gradient(135deg,#6366f1,#2563eb);opacity:.07;pointer-events:none}
+  .aihead{display:flex;align-items:center;gap:9px;position:relative;width:100%;
+    border:0;background:none;padding:0;margin:0;font-family:inherit;text-align:left;
+    cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .aidot{width:28px;height:28px;border-radius:10px;flex:none;color:#fff;display:grid;place-items:center;
+    background:linear-gradient(135deg,#6366f1,#2563eb);box-shadow:0 6px 14px rgba(79,70,229,.28)}
+  .aidot svg{width:16px;height:16px}
+  .aititle{font-size:13.5px;font-weight:800;flex:1;letter-spacing:.01em;color:var(--ink)}
+  .aichev{width:16px;height:16px;flex:none;color:#b8c2cf;margin-left:-2px;
+    transition:transform .28s ease,color .2s}
+  .aihead:hover .aichev{color:#64748b}
+  .ai.closed .aichev{transform:rotate(-90deg)}
+  /* 收起时露一行结论摘要，点一下就能展开 */
+  .aisum{display:none;margin:8px 2px 0;font-size:11.5px;color:#94a3b8;line-height:1.6;
+    overflow:hidden;cursor:pointer}
+  .ai.closed .aisum{display:block}
+  .aisum b{color:#64748b;font-weight:700}
+  /* 折叠动画：grid-template-rows 0fr/1fr，比 max-height 稳，不会半截 */
+  .aibody{display:grid;grid-template-rows:1fr;transition:grid-template-rows .28s ease,opacity .2s ease;
+    opacity:1}
+  .aibodyin{overflow:hidden;min-height:0}
+  .ai.closed .aibody{grid-template-rows:0fr;opacity:0;pointer-events:none}
+  .ai.closed{padding-bottom:13px}
+  .aistat{font-size:10.5px;font-weight:700;color:#7c5cf0;background:#f4f1ff;border-radius:99px;
+    padding:4px 9px;white-space:nowrap;flex:none;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+  .aistat.warn{color:#b45309;background:#fffbeb}
+  .aiq{margin-top:11px}
+  .aiq input{font-size:12.5px;padding:9px 11px;border-radius:11px;background:#f9fbfe}
+  .aiout{margin-top:11px;font-size:13px;line-height:1.85;color:#334155;word-break:break-word;
+    max-height:48vh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+  .aiout p{margin:0 0 8px}
+  .aiout h4{margin:13px 0 5px;font-size:12.5px;font-weight:800;color:#1e293b;
+    display:flex;align-items:center;gap:6px}
+  .aiout h4::before{content:"";width:3px;height:12px;border-radius:2px;
+    background:linear-gradient(180deg,#6366f1,#2563eb)}
+  .aiout h4:first-child{margin-top:0}
+  .aiout strong{color:#0f172a;font-weight:800}
+  .aiout ul{margin:0 0 8px;padding-left:16px}
+  .aiout li{margin:2px 0}
+  .aiout code{background:#f1f5f9;border-radius:5px;padding:1px 5px;font-size:12px}
+  .aiempty{font-size:12.5px;color:#a9b4c2;line-height:1.85}
+  .aibar{display:flex;gap:8px;margin-top:12px}
+  .aibar .btn{flex:1}
+  .aibar .btn[disabled]{opacity:.55;cursor:default}
+  .aibar .btn.ghost{flex:none;padding:0 14px}
+  .aicursor{display:inline-block;width:7px;height:14px;background:#6366f1;border-radius:2px;
+    vertical-align:-2px;animation:aibl .9s steps(2) infinite}
+  @keyframes aibl{0%,100%{opacity:1}50%{opacity:0}}
+  .aidots{display:inline-flex;gap:4px;align-items:center;margin-right:6px}
+  .aidots i{width:6px;height:6px;border-radius:50%;background:#a5b4fc;animation:aib 1.2s infinite}
+  .aidots i:nth-child(2){animation-delay:.18s}
+  .aidots i:nth-child(3){animation-delay:.36s}
+  @keyframes aib{0%,80%,100%{opacity:.28;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+  .sbody select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:11px;
+    font-size:14px;background:#f9fbfe;color:var(--ink);outline:none;font-family:inherit;transition:.18s}
+  .sbody select:focus{border-color:#93c5fd;background:#fff;box-shadow:0 0 0 3px rgba(59,130,246,.12)}
+
+  /* ---------- 步数详情：按天合计 + 每小时增量 ---------- */
+  .stepsum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:2px 0 10px}
+  .stepsum .sb{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:8px 9px}
+  .stepsum .sb .k{font-size:10px;font-weight:700;color:#94a3b8;white-space:nowrap}
+  .stepsum .sb .v{font-size:17px;font-weight:800;color:#0f172a;line-height:1.3;letter-spacing:-.01em}
+  .stepsum .sb .v small{font-size:10px;font-weight:700;color:#a9b4c2;margin-left:2px}
+  .stepsum .sb .x{font-size:9.5px;font-weight:700;color:#b8c2cf;white-space:nowrap;overflow:hidden;
+    text-overflow:ellipsis}
+  .ststep{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 9px}
+  .ststep .sttabs{margin:0}
+  .stlegend{display:inline-flex;align-items:center;gap:5px;font-size:10px;color:#9aa6b6;white-space:nowrap}
+  .stlegend i{width:8px;height:8px;border-radius:2px;background:#dfe2fd;display:inline-block}
+  .stlegend i.d{background:#6366f1;margin-left:4px}
+  .sttabs{display:inline-flex;background:#f1f5f9;border-radius:10px;padding:3px;gap:2px;margin:0 0 9px}
+  .sttabs button{border:0;background:none;font-family:inherit;font-size:12px;font-weight:700;
+    color:#64748b;padding:5px 13px;border-radius:8px;cursor:pointer;transition:.15s}
+  .sttabs button.on{background:#fff;color:#2563eb;box-shadow:0 1px 3px rgba(15,23,42,.12)}
+  .stepchart{display:flex;align-items:flex-end;gap:2px;height:92px;padding:6px 2px 0;
+    border-bottom:1px solid var(--line)}
+  .stepchart .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;
+    height:100%;cursor:pointer;position:relative}
+  .stepchart .bar{width:100%;max-width:13px;border-radius:3px 3px 0 0;background:#c7ddfd;min-height:2px;
+    transition:background .16s}
+  .stepchart .col.zero .bar{background:#eef2f7;min-height:2px}
+  .stepchart .col.now .bar{background:#93c5fd}
+  .stepchart .col.on .bar{background:#2563eb}
+  /* 睡眠：柱子是"这一小时睡了多少分钟"，深睡叠在柱子里（深紫） */
+  .stepchart .bar{position:relative;overflow:hidden}
+  .stepchart .bar i{position:absolute;left:0;bottom:0;width:100%;display:block;
+    background:#6366f1;border-radius:2px 2px 0 0}
+  .stepchart.sleep .bar{background:#dfe2fd}
+  .stepchart.sleep .col.zero .bar{background:#eef2f7}
+  .stepchart.sleep .col.now .bar{background:#c7cbfa}
+  .stepchart.sleep .col.on{background:rgba(99,102,241,.09);border-radius:6px}
+  .stepchart.sleep .col.on .bar{background:#c7cbfa}
+  .stepaxis{display:flex;gap:2px;padding:3px 2px 0}
+  .stepaxis span{flex:1;text-align:center;font-size:9.5px;color:#b8c2cf;line-height:1.2}
+  .stephint{font-size:11px;color:#94a3b8;line-height:1.65;margin-top:7px;min-height:16px}
+  .stephint b{color:#475569;font-weight:800}
+  .stepload{font-size:11.5px;color:#a9b4c2;padding:22px 0 18px;text-align:center}
+  /* ================= 桌面 / 平板横屏适配（手机端完全不变） ================= */
+  @media (min-width:900px){
+    body{
+      max-width:1120px;
+      padding-left:22px;padding-right:22px;
+      padding-top:calc(18px + env(safe-area-inset-top,0px));
+      padding-bottom:calc(30px + env(safe-area-inset-bottom,0px));
+    }
+    .hdr{padding:18px 22px;margin-bottom:16px}
+    .bt h1{font-size:19px}
+    .bt p{font-size:12px}
+
+    /* 首页：左栏指标 + AI，右栏功能入口 */
+    #v-home.on{
+      display:grid;
+      grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);
+      column-gap:18px;
+      align-items:start;
+    }
+    #v-home.on > .secttl{grid-column:1 / -1}
+    #v-home.on > .grid{grid-column:1 / -1;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:14px;margin-bottom:16px}
+    #v-home.on > .ai{grid-column:1;grid-row:3;margin-bottom:0}
+    #v-home.on > .entryrow{grid-column:2;grid-row:3;grid-template-columns:1fr;gap:10px;margin:0}
+
+    /* 设备设置：控件卡片两栏 */
+    #v-device.on{
+      display:grid;
+      grid-template-columns:repeat(2,minmax(0,1fr));
+      gap:16px;
+      align-items:start;
+    }
+    #v-device.on > .vhead{grid-column:1 / -1;margin-bottom:0}
+    #v-device.on > .ctl{margin-bottom:0}
+
+    /* 壁纸 / 天气：内容偏窄，居中限宽 */
+    #v-tv.on,#v-weather.on{max-width:780px;margin:0 auto}
+  }
+  @media (min-width:1280px){
+    body{max-width:1240px}
+    #v-home.on{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+  }
+</style>
+</head>
+<body>
+
+<header class="hdr">
+  <div class="brand">
+    <div class="logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 12h4l2.2-5 3.4 10 2.2-5H21"/>
+      </svg>
+    </div>
+    <div class="bt">
+      <h1>ESP32S3多功能健康监测手表</h1>
+      <p>产品 <b id="pidTxt">--</b> · 设备 <b id="devTxt">--</b></p>
+    </div>
+  </div>
+  <div class="hright">
+    <select class="devsel" id="devSel" title="切换设备"></select>
+    <div class="st" id="stPill"><i class="dot" id="dot"></i><span id="stText">未连接</span></div>
+    <button class="iconbtn" id="btnCfg" title="连接设置">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 2 2 0 0 1-4 0 1.7 1.7 0 0 0-1-.6 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 2 2 0 0 1 0-4 1.7 1.7 0 0 0 .6-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 2 2 0 0 1 4 0 1.7 1.7 0 0 0 1 .6 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.22.35.42.73.6 1.12a2 2 0 0 1 0 4z"/>
+      </svg>
+    </button>
+  </div>
+</header>
+
+<div class="banner" id="banner"></div>
+
+<div class="view on" id="v-home">
+
+<div class="secttl">
+  <h2>实时体征</h2>
+  <span id="lastUpd">等待数据</span>
+</div>
+<div class="grid" id="grid"></div>
+
+<!-- AI 健康分析（浏览器直连 DeepSeek，Key 只存本机） -->
+<section class="ai" id="aiCard">
+  <button class="aihead" id="aiToggle" type="button" aria-expanded="true" aria-controls="aiBody">
+    <span class="aidot">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>
+        <path d="M18 15.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/>
+      </svg>
+    </span>
+    <span class="aititle">AI 健康分析</span>
+    <span class="aistat" id="aiStat">DeepSeek</span>
+    <svg class="aichev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 9l6 6 6-6"/>
+    </svg>
+  </button>
+
+  <div class="aisum" id="aiSum"></div>
+
+  <div class="aibody" id="aiBody"><div class="aibodyin">
+  <div class="aiq">
+    <input id="aiFocus" type="text" maxlength="80"
+      placeholder="想问什么？例如「今天适合户外跑步吗」「昨晚睡得好吗」">
+  </div>
+
+  <div class="aiout" id="aiOut">
+    <div class="aiempty">点「开始分析」，把当前体征和最近一段趋势交给 DeepSeek，换一段人话解读。<br>
+      请求由你的浏览器直接发往 api.deepseek.com，不经过任何中转服务器。</div>
+  </div>
+
+  <div class="aibar">
+    <button class="btn primary" id="btnAI">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>
+      </svg>
+      开始分析
+    </button>
+    <button class="btn ghost" id="btnAICopy" title="复制分析结果">复制</button>
+    <button class="btn ghost" id="btnAISet" title="AI 设置">⚙</button>
+  </div>
+  <div class="hint" id="aiHint">只发送体征数值、阈值和本机趋势，不发送设备密钥；分析用的是你点按钮那一刻的数据快照。结果仅供参考，不能替代医生诊断。</div>
+  </div></div>
+</section>
+
+<div class="entryrow">
+  <button class="entry" data-go="v-device">
+    <span class="ico">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>
+      </svg>
+    </span>
+    <b>设备设置</b>
+    <span>报警阈值 · 息屏时间 · 推送文字 · 固件升级</span>
+  </button>
+  <button class="entry" data-go="v-tv">
+    <span class="ico">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>
+      </svg>
+    </span>
+    <b>壁纸与小电视</b>
+    <span>首页壁纸 · 动态壁纸 · 字体颜色</span>
+  </button>
+  <button class="entry" data-go="v-weather">
+    <span class="ico">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M18 10h-1.26A4 4 0 0 0 9 8a4 4 0 0 0-3.87 3.13A3 3 0 0 0 6 17h12a3.5 3.5 0 0 0 0-7z"/>
+        <path d="M17 3.5M19.5 6M21 9"/>
+      </svg>
+    </span>
+    <b>天气</b>
+    <span>7 天预报 · 填地名就行</span>
+  </button>
+</div>
+
+
+</div><!-- /v-home -->
+
+<div class="view" id="v-device">
+<div class="vhead">
+  <button class="back" data-go="v-home">‹ 返回</button>
+  <h2>设备设置</h2>
+</div>
+
+<section class="ctl">
+  <div class="ctlhead">
+    <div>
+      <h3>数据与阈值</h3>
+    </div>
+    <div class="bar">
+      <button class="btn primary" id="btnThr">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>
+        </svg>
+        阈值设置
+      </button>
+      <button class="btn" id="btnDisp">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="6" width="20" height="11" rx="2"/>
+          <path d="M6 17v4M18 17v4"/>
+        </svg>
+        显示设置
+      </button>
+      <button class="btn" id="btnReload">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/>
+        </svg>
+        刷新
+      </button>
+    </div>
+  </div>
+
+  <div class="msgsend">
+    <h4>发送消息到手表</h4>
+    <textarea id="msgInput" maxlength="512"></textarea>
+    <div class="msgimgrow">
+      <canvas id="msgPrev" width="160" height="90"></canvas>
+      <div class="msgimgbtns">
+        <input type="file" id="msgImgFile" accept="image/*" hidden>
+        <button class="btn" id="btnMsgImg">选择图片（可选）</button>
+        <button class="btn" id="btnMsgImgClear" disabled>去掉图片</button>
+      </div>
+    </div>
+    <div class="hint" id="msgImgHint">图片统一压成 160×90，和文字一起发：文字在上、图片在下，弹窗里可上下滑动。
+      图片走<b>同一 WiFi 直传</b>（不消耗云平台额度，手机和手表要在同一个网络）；
+      不选图片时，纯文字仍然走云平台，多远都能发。</div>
+    <div class="msgbar">
+      <span class="counter" id="msgCount">0 / 512</span>
+      <button class="btn primary" id="btnSendMsg">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>
+        </svg>
+        发送至手表
+      </button>
+    </div>
+    <div class="msg" id="sendMsg"></div>
+  </div>
+</section>
+
+<section class="ctl">
+  <div class="ctlhead">
+    <div>
+      <h3>数据上传间隔</h3>
+    </div>
+    <div class="bar">
+      <button class="btn primary" id="btnIvSave">保存到手表</button>
+    </div>
+  </div>
+
+  <div class="otabox">
+    <div class="otarow"><span>手表当前设置</span><b id="ivNow">--</b></div>
+  </div>
+
+  <div style="display:flex;align-items:center;gap:8px;margin-top:10px">
+    <input id="ivInput" type="number" min="5" max="300" step="5" value="30"
+      style="flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:11px;font-size:13px;background:#fff;color:var(--ink)">
+    <span style="font-size:13px;color:#64748b">秒</span>
+  </div>
+
+  <div class="hint">5 秒最实时但最费额度；60 秒一天 1440 次上报，看趋势足够。改完存手表 NVS，掉电保留。</div>
+  <div class="msg" id="ivMsg"></div>
+</section>
+
+<section class="ctl">
+  <div class="ctlhead">
+    <div>
+      <h3>跌倒报警</h3>
+    </div>
+  </div>
+
+  <div class="otabox">
+    <div class="otarow"><span>手表当前设置</span><b id="fallNow">--</b></div>
+    <div class="switchrow" style="margin-bottom:0">
+      <div>
+        <div class="t">跌倒自动报警</div>
+        <div class="s" id="fallHint">开：摔倒后蜂鸣 + 手表弹窗提醒</div>
+      </div>
+      <div class="switch" id="fallSw"><i id="fallKnob"></i></div>
+    </div>
+  </div>
+
+  <div class="hint">手表用 MPU6050 判“自由落体 → 落地冲击 → 冲击后不动”，三段都满足才报警，走路、挥手不会误报。
+    关掉后手表不再检测跌倒，也不响不弹窗。开关存手表 NVS，掉电保留。</div>
+  <div class="msg" id="fallMsg"></div>
+</section>
+
+<section class="ctl">
+  <div class="ctlhead">
+    <div>
+      <h3>固件升级</h3>
+    </div>
+    <div class="bar">
+      <button class="btn primary" id="btnOtaCheck">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/>
+        </svg>
+        检查更新
+      </button>
+      <button class="btn" id="btnOtaUp" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>
+        </svg>
+        立即升级
+      </button>
+    </div>
+  </div>
+
+  <div class="otabox">
+    <div class="otarow"><span>手表当前版本</span><b id="otaVer">--</b></div>
+    <div class="otarow"><span>升级状态</span><b id="otaSt">--</b></div>
+    <div class="pbar"><i id="otaBar"></i></div>
+  </div>
+  <div class="note">
+    下发“检查更新”后，手表会在 5 秒内去平台查任务：有新版会显示「发现新版本」，此时「立即升级」才会亮。
+    升级过程中请保持手表联网、不要断电。
+  </div>
+</section>
+
+</div><!-- /v-device -->
+
+<div class="view" id="v-tv">
+<div class="vhead">
+  <button class="back" data-go="v-home">‹ 返回</button>
+  <h2>壁纸与小电视</h2>
+</div>
+
+  <div class="otabox" style="margin-top:10px">
+    <div class="otarow"><span>首页壁纸</span><b id="wpTip">未选择</b></div>
+    <input type="file" id="wpFile" accept="image/*" hidden>
+    <div style="display:flex;gap:12px;align-items:center">
+      <canvas id="wpPrev" width="240" height="280"
+        style="width:56px;height:65px;border-radius:9px;border:1px solid var(--line);background:#eef2f7;flex:none"></canvas>
+      <div style="flex:1;display:flex;flex-direction:column;gap:8px">
+        <button class="btn" id="btnWpPick">选择图片</button>
+        <button class="btn primary" id="btnWpUpload" disabled>上传并设为壁纸</button>
+      </div>
+    </div>
+
+    <div class="otarow" style="margin-top:14px"><span>首页文字 / 图标颜色</span></div>
+    <select id="wpColor"
+      style="width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:11px;font-size:13px;background:#fff;color:var(--ink)">
+      <option value="#1F2937" selected>深灰（默认）</option>
+      <option value="#111827">纯黑</option>
+      <option value="#FFFFFF">白色</option>
+      <option value="#2563EB">蓝色</option>
+      <option value="#0F766E">墨绿</option>
+      <option value="#DC2626">红色</option>
+      <option value="#F59E0B">橙色</option>
+    </select>
+    <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
+      <input type="color" id="wpColorPick" value="#1f2937"
+        style="width:52px;height:40px;padding:0;border:1px solid var(--line);border-radius:11px;background:#fff;cursor:pointer">
+      <button class="btn" id="btnWpColorPick" style="flex:1">用这个颜色</button>
+    </div>
+  </div>
+
+  <div class="otabox" style="margin-top:10px">
+    <div class="otarow"><span>小电视壁纸</span><b id="tvTip">已选 0 张</b></div>
+    <div id="tvDev" style="font-size:12px;color:#7b889b;margin:-2px 0 8px">手表：读取中…</div>
+
+    <div class="switchrow">
+      <div>
+        <div class="t">自动轮播</div>
+        <div class="s" id="tvRotHint">关：只播第一张（默认）</div>
+      </div>
+      <div class="switch" id="tvRotSw"><i id="tvRotKnob"></i></div>
+    </div>
+
+    <div class="switchrow">
+      <div>
+        <div class="t">倒转画面</div>
+        <div class="s" id="tvFlipHint">关：右倒着看（默认）</div>
+      </div>
+      <div class="switch" id="tvFlipSw"><i id="tvFlipKnob"></i></div>
+    </div>
+
+    <div class="seg" id="tvMode">
+      <button class="on" data-mode="store">存进手表 · 离线播</button>
+      <button data-mode="push">手机推送 · 不限张数</button>
+    </div>
+
+    <div class="chips" id="tvChips"></div>
+    <div class="wpgrid" id="tvGrid"></div>
+
+    <div class="cap" id="tvCapWrap">
+      <div class="capbar"><i id="tvCap"></i></div>
+      <div class="captext"><span id="tvCapText">0.00 MB</span><span id="tvCapRight">手表 3.88 MB</span></div>
+    </div>
+
+    <div id="tvPushBox" style="display:none;margin-top:10px;padding:9px 11px;border-radius:11px;
+      background:#fff;border:1px solid var(--line);font-size:12px;color:#5b6474;line-height:1.5">
+      <div id="tvPushNow">未开始</div>
+    </div>
+
+    <div style="display:flex;gap:7px;margin-top:10px">
+      <button class="btn" id="btnTvAll" style="flex:1;padding:9px 0">全选本类</button>
+      <button class="btn" id="btnTvNone" style="flex:1;padding:9px 0">清空</button>
+      <button class="btn" id="btnTvDev" style="flex:1;padding:9px 0">读手表</button>
+    </div>
+    <button class="btn primary" id="btnTvFlash" style="margin-top:8px;width:100%">烧录到手表</button>
+    <div class="pbar" id="tvPbar" style="margin-top:9px"><i id="tvBar"></i></div>
+  </div>
+
+</div><!-- /v-tv -->
+
+<!-- 天气 -->
+<div class="view" id="v-weather">
+<div class="vhead">
+  <button class="back" data-go="v-home">‹ 返回</button>
+  <h2>天气</h2>
+</div>
+
+  <div class="otabox" style="margin-top:10px">
+    <div class="otarow"><span>预报地点</span><b id="wxPos">读取中…</b></div>
+    <div style="display:flex;gap:8px">
+      <input id="wxPlace" type="text" placeholder="填地名，例如 上海 / 杭州 / 东京"
+        style="flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:11px;font-size:14px;background:#fff;color:var(--ink)">
+    </div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button class="btn primary" id="btnWxSave" style="flex:1">保存并获取</button>
+      <button class="btn" id="btnWxRefresh" style="flex:1">刷新</button>
+    </div>
+    <div class="hint">只管填地名，经纬度自动换算（open-meteo 地理编码，中文/英文都认）。
+      支持到地级市：填「衡阳」或「衡阳市」都可以；同名小村庄会被过滤掉。
+      识别到的城市会和坐标一起存进手表，手表天气页底部显示「城市 · 更新时间」。
+      断网时退回内置城市表匹配。</div>
+
+    <div id="wxDays" style="margin-top:12px"></div>
+    <div class="hint" id="wxMsg" style="min-height:18px"></div>
+  </div>
+</div><!-- /v-weather -->
+
+<div class="msg" id="otaMsg"></div>
+
+<!-- 连接设置 -->
+<div class="mask" id="mCfg">
+  <div class="sheet">
+    <h3><span>连接设置</span><button class="x" data-close="mCfg">✕</button></h3>
+    <div class="sbody">
+      <label>设备名称（备注，仅本页面显示）</label>
+      <input id="cfgName" type="text" placeholder="例如 手表 1 / 左手表">
+      <label>产品 ID</label>
+      <input id="cfgPid" type="text" placeholder="例如 YOUR_PRODUCT_ID">
+      <label>设备名称（OneNET 里的，唯一标识）</label>
+      <input id="cfgDev" type="text" placeholder="例如 ESP32S3Watch">
+      <label>产品 access_key</label>
+      <input id="cfgKey" type="password" placeholder="OneNET 产品详情里的 access_key">
+      <label>手表地址（留空自动识别）</label>
+      <input id="cfgHost" type="text" placeholder="自动识别；也可手填，例如 172.20.10.5">
+      <div class="hint">在 OneNET 控制台「产品开发 → 产品详情」里复制 access_key。
+        它只保存在本机浏览器（localStorage），不会上传到任何地方。<br>
+        手表会把当前局域网 IP 随着属性上报带出来，这里留空即可自动填上；
+        只有当自动识别失败（比如换了 WiFi 还没上报）时才需要手动指定。</div>
+      <div class="msg" id="cfgMsg"></div>
+      <div class="bar" style="margin-top:14px">
+        <button class="btn primary" id="btnCfgSave" style="flex:1">保存并连接</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- AI 设置 -->
+<div class="mask" id="mAI">
+  <div class="sheet">
+    <h3><span>AI 设置 · DeepSeek</span><button class="x" data-close="mAI">✕</button></h3>
+    <div class="sbody">
+      <label>DeepSeek API Key</label>
+      <input id="aiKey" type="password" autocomplete="off" placeholder="sk-... 在 platform.deepseek.com → API keys 新建">
+      <label style="margin-top:12px">模型</label>
+      <select id="aiModel">
+        <option value="deepseek-chat">deepseek-chat（快，日常分析够用）</option>
+        <option value="deepseek-reasoner">deepseek-reasoner（会推理，慢一些、贵一些）</option>
+      </select>
+      <label style="margin-top:12px">所在地（问天气 / 穿衣时用）</label>
+      <input id="aiPlace" type="text" placeholder="例如 杭州；留空就不查天气">
+      <label style="margin-top:12px">接口地址（一般不用改）</label>
+      <input id="aiBase" type="text" placeholder="https://api.deepseek.com">
+      <div class="msg" id="aiCfgMsg"></div>
+      <div class="bar" style="margin-top:14px;display:flex;gap:8px">
+        <button class="btn" id="btnAITest" style="flex:1">测试连接</button>
+        <button class="btn primary" id="btnAISave" style="flex:1">保存</button>
+      </div>
+      <div class="note">Key 只存在本机浏览器（localStorage），请求由浏览器直接发到 DeepSeek，不经过任何中转服务器。
+        也正因如此：<b>这个页面别挂到公网</b>，否则拿到页面的人也能用你的额度。
+        换电脑/换浏览器要重新填一次；点下方按钮可清除。</div>
+      <div class="bar" style="margin-top:10px">
+        <button class="btn" id="btnAIClear" style="flex:1">清除本机 Key</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 指标详情 -->
+<div class="mask" id="mDet">
+  <div class="sheet">
+    <h3><span id="detTitle">指标</span><span class="swipehint">← 左右滑动看时间线 →</span><button class="x" data-close="mDet">✕</button></h3>
+    <div class="sbody">
+      <div id="detBody"></div>
+      <canvas id="detChart" width="720" height="360"></canvas>
+
+      <!-- 历史回溯：拖滑块查云端历史（本机缓冲只有 1 小时，更早的要看云端） -->
+      <div class="histbar" id="detHistBar">
+        <div class="histhead"><span>历史回溯</span><b id="detHistTime">最新</b></div>
+        <input type="range" id="detHistRange" min="0" max="100" step="1" value="100">
+        <div class="hint" id="detHistHint">拖到左边看更早的数据（最近 7 天）· 曲线为「该时刻往前 100 个采样点」</div>
+      </div>
+
+      <div class="pts" id="detPtsBox">
+        <div class="ptshead"><span>采样记录</span><span class="n" id="detPtsCount">--</span></div>
+        <div class="ptsview" id="detPts"></div>
+        <div class="hint" id="detPtsHint" style="margin-top:2px">最新在最上 · 上下滑看更早</div>
+      </div>
+      <div class="hint" id="detHint"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 阈值设置 -->
+<div class="mask" id="mThr">
+  <div class="sheet">
+    <h3><span>报警阈值</span><button class="x" data-close="mThr">✕</button></h3>
+    <div class="sbody">
+      <div class="two" id="thrForm"></div>
+      <div class="note">保存后会通过 OneNET 属性设置下发到手表，手表收到后会在 5 秒内回传新阈值确认。</div>
+      <div class="msg" id="thrMsg"></div>
+      <div class="bar" style="margin-top:14px"><button class="btn primary" id="btnThrSave">下发到手表</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- 显示设置：自动息屏时长（下发到手表，存 NVS） -->
+<div class="mask" id="mDisp">
+  <div class="sheet">
+    <h3><span>显示设置</span><button class="x" data-close="mDisp">✕</button></h3>
+    <div class="sbody">
+      <div>
+        <label for="blankInput">自动息屏时间（秒，5 ~ 120）</label>
+        <input type="number" id="blankInput" min="5" max="120" step="1" inputmode="numeric" value="15" placeholder="15">
+        <div class="bar" style="margin-top:8px"><button class="btn primary" id="btnDispSave">下发息屏时间</button></div>
+      </div>
+      <div class="switchrow" style="margin-top:12px">
+        <div>
+          <div class="t">触摸亮屏 / 按住息屏</div>
+          <div class="s" id="twHint">开：点一下亮、按住熄；关：只能按键2</div>
+        </div>
+        <div class="switch" id="twSw"><i id="twKnob"></i></div>
+      </div>
+      <div style="margin-top:14px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2px">
+          <span style="font-size:13px;font-weight:700;color:var(--ink)">心率平滑强度</span>
+          <b id="hrsmoothVal" style="color:var(--brand);font-weight:800;font-size:13px">88</b>
+        </div>
+        <input type="range" id="hrsmoothRange" min="70" max="95" step="1" value="88">
+      </div>
+      <div style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
+        <div style="font-size:12px;font-weight:800;color:#7b889b;margin-bottom:10px">心率校准</div>
+        <div style="margin-bottom:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2px">
+            <span style="font-size:13px;font-weight:700;color:var(--ink)">佩戴灵敏度</span>
+            <b id="contactDcVal" style="color:var(--brand);font-weight:800;font-size:13px">2500</b>
+          </div>
+          <input type="range" id="contactDcRange" min="1000" max="4000" step="50" value="2500">
+        </div>
+        <div style="margin-bottom:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2px">
+            <span style="font-size:13px;font-weight:700;color:var(--ink)">心率测量上限</span>
+            <b id="hrMaxVal" style="color:var(--brand);font-weight:800;font-size:13px">130</b>
+          </div>
+          <input type="range" id="hrMaxRange" min="100" max="180" step="5" value="130">
+        </div>
+        <div style="margin-bottom:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2px">
+            <span style="font-size:13px;font-weight:700;color:var(--ink)">心率测量下限</span>
+            <b id="hrMinVal" style="color:var(--brand);font-weight:800;font-size:13px">50</b>
+          </div>
+          <input type="range" id="hrMinRange" min="30" max="100" step="1" value="50">
+        </div>
+        <div style="margin-bottom:4px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2px">
+            <span style="font-size:13px;font-weight:700;color:var(--ink)">灯光强度</span>
+            <b id="greenDriveVal" style="color:var(--brand);font-weight:800;font-size:13px">10</b>
+          </div>
+          <input type="range" id="greenDriveRange" min="5" max="20" step="1" value="10">
+        </div>
+      </div>
+      <div class="note">自动息屏时间只在手表「自动息屏」开关打开时生效；关掉后不会自动熄屏，只能手动按键息屏。
+        触摸亮屏 / 按住息屏是同一个开关：关掉后按住屏幕不会息屏，息屏后点屏幕也不亮（触摸整体不响应），只能用按键2 唤醒。</div>
+      <div class="msg" id="dispMsg"></div>
+    </div>
+  </div>
+</div>
+
+<script src="../../config.js"></script>
+<script src="../../wpindex.js"></script>
+<script>
+/* ================= 配置 ================= */
+/* 产品级配置（pid / accessKey / 接口域名）统一在 web/config.js 里改 */
+const _WM = (window.WM_CONFIG && window.WM_CONFIG.product) || {};
+const API = _WM.api || 'https://iot-api.heclouds.com';
+/* 单设备页面标志：true 表示这一页写死当前设备、顶部不显示下拉框，
+ * localStorage 用独立 key，和别的表互不串。新增设备页时复制本目录并改 DEVICE_PAGE_NAME。 */
+const SINGLE_DEVICE = true;
+const DEVICE_PAGE_NAME = 'ESP32S3Watch';   /* 生成器会填成设备名，例如 'ESP32S3Watch1' */
+
+const _devSuffix = SINGLE_DEVICE ? ('_' + DEVICE_PAGE_NAME) : '';
+const CFG_KEY = 'watch_cfg_v3' + _devSuffix;
+const HIS_KEY = 'watch_his_v3' + _devSuffix;
+
+/* 产品 access_key 是「产品级」的：两块表同一个产品，共用这一个 */
+const DEF_KEY = _WM.key || '';   /* 开源版不内置 key，统一在 config.js 里填 */
+
+const DEF_CFG = {
+  pid: _WM.pid || 'YOUR_PRODUCT_ID',
+  dev: 'ESP32S3Watch',
+  key: DEF_KEY,
+  host: '',                                  /* 手表局域网地址，例如 172.20.10.5（换壁纸用） */
+  thr: { hr_high:120, hr_low:50, spo2_low:94, sbp_high:140, sbp_low:90,
+         dbp_high:90, dbp_low:60, temp_high:37.3, temp_low:35.5, bs_high:7.8, bs_low:3.9 },
+  /* 多设备：同一个产品下可能有几块表，只换 dev（设备名称）和 host。
+   * name 是给人看的备注名，pid/key 一般不变。 */
+  devices: [
+    /* __DEVICES_BEGIN__ */
+    { name:'手表1', pid:'YOUR_PRODUCT_ID', dev:'ESP32S3Watch', key:DEF_KEY, host:'' }
+    /* __DEVICES_END__ */
+  ],
+  active: 0
+};
+function loadCfg(){
+  try{
+    const s = JSON.parse(localStorage.getItem(CFG_KEY) || '{}');
+    const c = { ...DEF_CFG, ...s, thr:{ ...DEF_CFG.thr, ...(s.thr||{}) } };
+    if (!c.key) c.key = DEF_KEY;   /* 旧缓存没填 key 时用内置的 */
+
+    /* 多设备迁移：旧版只存单个 pid/dev/key/host，补一个 devices 列表 */
+    if (!Array.isArray(c.devices) || !c.devices.length){
+      c.devices = [{ name: c.dev || '手表 1', pid: c.pid, dev: c.dev, key: c.key, host: c.host || '' }];
+      c.active = 0;
+    }
+    if (typeof c.active !== 'number' || !c.devices[c.active]) c.active = 0;
+
+    /* 单设备页：设备写死，不管 localStorage 里存了什么，都只认这一台 */
+    if (SINGLE_DEVICE) {
+      c.devices = [{ name: c.dev || DEVICE_PAGE_NAME, pid: c.pid, dev: c.dev, key: c.key, host: c.host || '' }];
+      c.active = 0;
+    }
+
+    /* 让当前 pid/dev/key/host 与激活设备保持一致（旧缓存可能不同步） */
+    const d = c.devices[c.active];
+    if (d){ c.pid = d.pid; c.dev = d.dev; c.key = d.key; c.host = d.host || ''; }
+    return c;
+  }catch(e){ return { ...DEF_CFG, devices: DEF_CFG.devices.map(d=>({...d})), active:0 }; }
+}
+function saveCfg(){ localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); }
+
+/* 把当前 pid/dev/key/host 写回 devices[active]，避免改完设置后切换时丢 */
+function syncActiveDevice(){
+  const d = cfg.devices[cfg.active];
+  if (!d) return;
+  d.pid = cfg.pid; d.dev = cfg.dev; d.key = cfg.key; d.host = cfg.host || '';
+}
+function applyDevice(i){
+  syncActiveDevice();
+  cfg.active = i;
+  const d = cfg.devices[i];
+  cfg.pid = d.pid; cfg.dev = d.dev; cfg.key = d.key; cfg.host = d.host || '';
+  saveCfg();
+}
+
+let cfg = loadCfg();
+let props = {};          // identifier -> number
+let propTime = {};       // identifier -> 该属性上一次有效值的时间（ms）
+let propStale = {};      // identifier -> true：这一轮没拿到新值，显示的是“上次”的值
+
+/* 体征类：手表没测到（上报 0）时保留上次的值和时间，不要清零。
+ * 步数/电量/睡眠不在此列——它们的 0 是真实值。 */
+const VITAL_KEYS = ['heart_rate','spo2','systolic_pressure','diastolic_pressure',
+                    'blood_glucose','body_temp','body_humidity'];
+const VITAL_SNAP_KEY = 'wb_vitals_snapshot_v2' + _devSuffix;
+function isVital(k){ return VITAL_KEYS.indexOf(k) >= 0; }
+
+function saveVitalSnapshot(){
+  try{
+    const snap = { p:{}, t:{} };
+    VITAL_KEYS.forEach(k=>{
+      if (props[k] !== undefined){ snap.p[k] = props[k]; }
+      if (propTime[k]){ snap.t[k] = propTime[k]; }
+    });
+    localStorage.setItem(VITAL_SNAP_KEY, JSON.stringify(snap));
+  }catch(e){}
+}
+
+/* 打开页面先把上次的值捞回来：不用等云端返回就能看到数据 */
+try{
+  const snap = JSON.parse(localStorage.getItem(VITAL_SNAP_KEY) || '{}');
+  if (snap && snap.p){
+    Object.keys(snap.p).forEach(k=>{
+      const n = Number(snap.p[k]);
+      if (isFinite(n)) props[k] = n;      /* 旧缓存里可能存成字符串，统一转回数字 */
+    });
+    Object.keys(snap.t || {}).forEach(k=>{ propTime[k] = snap.t[k]; });
+    /* 标记成“上次”：等这一轮真的拉到新值再摘掉 */
+    Object.keys(snap.p).forEach(k=>{ if (isVital(k)) propStale[k] = true; });
+  }
+}catch(e){}
+/* 完整时间戳：YYYY-MM-DD HH:mm:ss（原来只显示时分秒） */
+function fmtFull(ts){
+  if (!ts) return '--';
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return '--';
+  const p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' +
+         p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+}
+/* 同一天内的区间用短格式：MM-DD HH:mm:ss */
+function fmtShort(ts){
+  if (!ts) return '--';
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return '--';
+  const p = n => String(n).padStart(2, '0');
+  return p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' +
+         p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+}
+/* 最近一次「手表在线时」成功取数的时间。掉线后不再刷新，页面只显示这个时间；
+ * 存 localStorage，刷新网页后也能看到上一次在线更新的时间。 */
+function lastOkKey(){ return 'watch_lastupd_v3:' + cfg.pid + ':' + cfg.dev; }
+let lastOk = 0;
+try{ lastOk = Number(localStorage.getItem(lastOkKey())) || 0; }catch(e){ lastOk = 0; }
+let online = false;
+let dataTs = 0;      /* 云端返回的最新采样时间（不是抓取时间）：断网补传时它会比现在早 */
+function markUpdated(ts){
+  lastOk = ts || Date.now();
+  try{ localStorage.setItem(lastOkKey(), String(lastOk)); }catch(e){}
+}
+
+
+/* ================= 图标（内联 SVG，避免依赖外部图标库） ================= */
+const ICONS = {
+  heart: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>`,
+  spo2: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7S6 9 6 13.3a6 6 0 0 0 12 0C18 9 12 2.7 12 2.7z"/><path d="M9.5 14.5a2.6 2.6 0 0 0 2 2.4"/></svg>`,
+  temp: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v6.5"/></svg>`,
+  hum: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5c2.6-2 4.9-2 7.5 0s4.9 2 7.5 0"/><path d="M3 13c2.6-2 4.9-2 7.5 0s4.9 2 7.5 0"/><path d="M3 17.5c2.6-2 4.9-2 7.5 0s4.9 2 7.5 0"/></svg>`,
+  bp: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-4 3.2 8 2.3-4H21"/></svg>`,
+  glucose: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.2"/><path d="M8 13.5a4.2 4.2 0 0 0 8 0"/></svg>`,
+  steps: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19h3v-3h3v-3h3V9h4"/><path d="M3 22h18"/></svg>`,
+  battery: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="16" height="10" rx="2.5"/><path d="M22 10.5v3"/><path d="M6 10.5h6v3H6z" fill="currentColor" stroke="none"/></svg>`,
+  moon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>`,
+  deep: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 10.5 3a6 6 0 0 0 9.5 11.5z"/><path d="M17 3l3 3-3 0 3 0"/></svg>`
+};
+
+/* ================= 指标定义 ================= */
+const G = 18.018;        // mg/dL -> mmol/L
+/* 睡眠充足线（分钟）：优先用手表设置页里设的 sleep_thr_hours（云端回传），
+ * 拿不到才退回默认 6 小时——这样手表上改阈值，网页的提示跟着变，不再是两套数。 */
+const SLEEP_GOOD_DEFAULT_MIN = 360;
+function sleepThrMin(){
+  const h = Number(props.sleep_thr_hours);
+  /* 物模型范围是 2~16，这里放宽到 1~24 只做合理性兜底：
+   * 手表实际只会在 4~10 之间产生值，超出的说明数据坏了，退回默认。 */
+  if (isFinite(h) && h >= 1 && h <= 24) return Math.round(h * 60);
+  return SLEEP_GOOD_DEFAULT_MIN;
+}
+
+const CARDS = [
+  { id:'heart_rate', name:'心率', unit:'bpm', hint:'MAX30102 · 实时', color:'#ef4444', tint:'#fef2f2', icon:'heart',
+    fmt:v=>v.toFixed(0), sub:v=> v>0 ? '' : '未测量' },
+  { id:'spo2', name:'血氧', unit:'%', hint:'MAX30102 · 红外', color:'#0ea5e9', tint:'#e0f2fe', icon:'spo2',
+    fmt:v=>v.toFixed(0), sub:v=> v>0 ? '' : '未测量' },
+  { id:'body_temp', name:'体表温度', unit:'℃', hint:'AHT20 传感器', color:'#f97316', tint:'#fff7ed', icon:'temp',
+    fmt:v=>v.toFixed(1), sub:v=> v>0 ? '' : '未测量' },
+  { id:'body_humidity', name:'体表湿度', unit:'%RH', hint:'AHT20 传感器', color:'#06b6d4', tint:'#ecfeff', icon:'hum',
+    fmt:v=>v.toFixed(1), sub:v=> v>0 ? '' : '未测量' },
+  { id:'bp', name:'血压', unit:'mmHg', hint:'患者身体指标 · 手动上报', color:'#8b5cf6', tint:'#f5f3ff', icon:'bp',
+    fmt:()=>bpText(), sub:()=> (props.systolic_pressure>0 ? '' : '未录入') },
+  { id:'blood_glucose', name:'血糖', unit:'mmol/L', hint:'患者身体指标 · 手动上报', color:'#10b981', tint:'#ecfdf5', icon:'glucose',
+    fmt:v=>(v/G).toFixed(1), sub:v=> v>0 ? (v.toFixed(0)+' mg/dL') : '未录入' },
+  { id:'step_count', name:'今日步数', unit:'步', hint:'MPU6050 计步', color:'#2563eb', tint:'#eff6ff', icon:'steps',
+    fmt:v=>v.toFixed(0) },
+  { id:'battery_percent', name:'电量', unit:'%', hint:'电池电量', color:'#f59e0b', tint:'#fffbeb', icon:'battery',
+    fmt:v=>v.toFixed(0), sub:v=> v<20 ? '电量偏低' : '' },
+  { id:'sleep_minutes', name:'睡眠时长', unit:'h', hint:'睡眠页计时', color:'#6366f1', tint:'#eef2ff', icon:'moon',
+    fmt:v=>(v/60).toFixed(1), sub:v=> v>0 ? (Math.round(v)+' 分钟') : '未统计',
+    /* 低于睡眠充足线（sleepThrMin，跟随手表设置）就在卡片上挂"睡眠不足"的小提醒 */
+    badge:v=> (v>0 && v<sleepThrMin()) ? '睡眠不足' : '' },
+  { id:'deep_sleep_minutes', name:'深睡时长', unit:'h', hint:'连续静止累计', color:'#64748b', tint:'#f1f5f9', icon:'deep',
+    fmt:v=>(v/60).toFixed(1), sub:v=> v>0 ? (Math.round(v)+' 分钟') : '未统计' }
+];
+function bpText(){
+  const s = props.systolic_pressure, d = props.diastolic_pressure;
+  return (s>0 && d>0) ? (s + '/' + d) : '--/--';
+}
+
+/* ================= 报警判定 ================= */
+const THR_ITEMS = [
+  { k:'hr_high', label:'心率上限', unit:'bpm', step:1 },
+  { k:'hr_low', label:'心率下限', unit:'bpm', step:1 },
+  { k:'spo2_low', label:'血氧下限', unit:'%', step:1 },
+  { k:'sbp_high', label:'收缩压上限', unit:'mmHg', step:1 },
+  { k:'sbp_low', label:'收缩压下限', unit:'mmHg', step:1 },
+  { k:'dbp_high', label:'舒张压上限', unit:'mmHg', step:1 },
+  { k:'dbp_low', label:'舒张压下限', unit:'mmHg', step:1 },
+  { k:'temp_high', label:'体温上限', unit:'℃', step:0.1 },
+  { k:'temp_low', label:'体温下限', unit:'℃', step:0.1 },
+  { k:'bs_high', label:'血糖上限', unit:'mmol/L', step:0.1 },
+  { k:'bs_low', label:'血糖下限', unit:'mmol/L', step:0.1 }
+];
+function thresholds(){
+  const t = { ...cfg.thr };
+  THR_ITEMS.forEach(it=>{ if(isFinite(props[it.k])) t[it.k] = props[it.k]; });
+  return t;
+}
+function getAlerts(){
+  const t = thresholds(), a = [];
+  const hr = props.heart_rate, sp = props.spo2;
+  const sbp = props.systolic_pressure, dbp = props.diastolic_pressure;
+  const tp = props.body_temp, bg = props.blood_glucose / G;
+  if (hr>0 && hr>t.hr_high) a.push('心率偏高 '+hr);
+  if (hr>0 && hr<t.hr_low)  a.push('心率偏低 '+hr);
+  if (sp>0 && sp<t.spo2_low) a.push('血氧偏低 '+sp+'%');
+  if (sbp>0 && sbp>t.sbp_high) a.push('收缩压偏高 '+sbp);
+  if (sbp>0 && sbp<t.sbp_low)  a.push('收缩压偏低 '+sbp);
+  if (dbp>0 && dbp>t.dbp_high) a.push('舒张压偏高 '+dbp);
+  if (dbp>0 && dbp<t.dbp_low)  a.push('舒张压偏低 '+dbp);
+  if (tp>0 && tp>t.temp_high) a.push('体温偏高 '+tp.toFixed(1)+'℃');
+  if (bg>0 && bg>t.bs_high) a.push('血糖偏高 '+bg.toFixed(1));
+  if (bg>0 && bg<t.bs_low)  a.push('血糖偏低 '+bg.toFixed(1));
+  return a;
+}
+
+/* ================= API ================= */
+/* OneNET API 鉴权：token = version=2018-10-31&res=products%2F{pid}&et=..&method=sha1&sign=..
+ * sign = base64( HMAC-SHA1( base64decode(access_key), "et\nmethod\nres\nversion" ) )
+ * 下面用纯 JS 实现 SHA1/HMAC，避免 WebView 缺少 crypto.subtle 的环境 */
+const H0 = [0x67452301,0xEFCDAB89,0x98BADCFE,0x10325476,0xC3D2E1F0];
+function rol(x, n){ return (x << n) | (x >>> (32 - n)); }
+function sha1Bytes(src){
+  const len = src.length;
+  const nw = (((len + 8) >> 6) + 1) * 16;
+  const w = new Array(nw).fill(0);
+  for (let i = 0; i < len; i++) w[i >> 2] |= src[i] << (24 - (i % 4) * 8);
+  w[len >> 2] |= 0x80 << (24 - (len % 4) * 8);
+  w[nw - 1] = len * 8;
+  const H = H0.slice();
+  for (let blk = 0; blk < nw; blk += 16){
+    const W = new Array(80);
+    for (let i = 0; i < 16; i++) W[i] = w[blk + i] | 0;
+    for (let i = 16; i < 80; i++) W[i] = rol(W[i-3] ^ W[i-8] ^ W[i-14] ^ W[i-16], 1);
+    let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4];
+    for (let i = 0; i < 80; i++){
+      let f, k;
+      if (i < 20){ f = (b & c) | ((~b) & d); k = 0x5A827999; }
+      else if (i < 40){ f = b ^ c ^ d; k = 0x6ED9EBA1; }
+      else if (i < 60){ f = (b & c) | (b & d) | (c & d); k = 0x8F1BBCDC; }
+      else { f = b ^ c ^ d; k = 0xCA62C1D6; }
+      const t = (rol(a,5) + f + e + k + W[i]) | 0;
+      e = d; d = c; c = rol(b,30); b = a; a = t;
+    }
+    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0;
+    H[3] = (H[3] + d) | 0; H[4] = (H[4] + e) | 0;
+  }
+  const out = new Uint8Array(20);
+  for (let i = 0; i < 5; i++){
+    out[i*4] = H[i] >>> 24; out[i*4+1] = (H[i] >>> 16) & 255;
+    out[i*4+2] = (H[i] >>> 8) & 255; out[i*4+3] = H[i] & 255;
+  }
+  return out;
+}
+function hmacSha1(keyBytes, msgBytes){
+  const B = 64;
+  let k = Array.from(keyBytes);
+  if (k.length > B) k = Array.from(sha1Bytes(new Uint8Array(k)));
+  while (k.length < B) k.push(0);
+  const ipad = k.map(x => x ^ 0x36), opad = k.map(x => x ^ 0x5c);
+  const inner = sha1Bytes(new Uint8Array(ipad.concat(Array.from(msgBytes))));
+  return sha1Bytes(new Uint8Array(opad.concat(Array.from(inner))));
+}
+function b64(u8){
+  let s = '';
+  for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+  return btoa(s);
+}
+function urlEnc(s){
+  return encodeURIComponent(s).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16));
+}
+let tokenCache = { until: 0, val: '', sig: '' };
+function authToken(){
+  const nowMs = Date.now();
+  /* 缓存必须绑定 pid+key：换了产品/密钥后，旧 token 的 res 还是旧产品，
+   * 会一直 10403 invalid authorization（有效期 2 小时，看起来像“密钥填错了”）。 */
+  const sig = cfg.pid + '\n' + cfg.key;
+  if (tokenCache.val && tokenCache.sig === sig && nowMs < tokenCache.until) return tokenCache.val;
+  const et = Math.floor(nowMs / 1000) + 7200;                 // 2 小时有效
+  const sf = et + '\nsha1\nproducts/' + cfg.pid + '\n2018-10-31';
+  let keyBytes;
+  try{ keyBytes = new Uint8Array(Array.from(atob(cfg.key), c => c.charCodeAt(0))); }
+  catch(e){ throw new Error('access_key 不是合法的 base64'); }
+  const sign = b64(hmacSha1(keyBytes, new TextEncoder().encode(sf)));
+  tokenCache = { until: (et - 600) * 1000, sig: sig, val:
+    'version=2018-10-31&res=' + urlEnc('products/' + cfg.pid) +
+    '&et=' + et + '&method=sha1&sign=' + urlEnc(sign) };
+  return tokenCache.val;
+}
+function authHeader(){ return { 'Authorization': authToken() }; }
+
+async function apiGet(path){
+  const r = await fetch(API + path, { headers: authHeader() });
+  const j = await r.json();
+  if (j.code !== 0) throw new Error(j.msg || ('code ' + j.code));
+  return j.data;
+}
+async function apiPost(path, body){
+  const r = await fetch(API + path, {
+    method:'POST',
+    headers: Object.assign({ 'Content-Type':'application/json' }, authHeader()),
+    body: JSON.stringify(body)
+  });
+  const j = await r.json();
+  if (j.code !== 0) throw new Error(j.msg || ('code ' + j.code));
+  return j.data;
+}
+function findPropArray(o, depth){
+  depth = depth || 0;
+  if (Array.isArray(o)){
+    if (o.length && o[0] && o[0].identifier !== undefined) return o;
+    for (const it of o){ const r = findPropArray(it, depth+1); if (r) return r; }
+    return null;
+  }
+  if (o && typeof o === 'object'){
+    if (depth > 6) return null;
+    for (const k in o){ const r = findPropArray(o[k], depth+1); if (r) return r; }
+  }
+  return null;
+}
+
+async function fetchProps(){
+  const d = await apiGet('/thingmodel/query-device-property?product_id=' +
+    encodeURIComponent(cfg.pid) + '&device_name=' + encodeURIComponent(cfg.dev));
+  const arr = findPropArray(d) || [];
+  let newest = 0;
+  const fresh = {};        /* 本轮真正拿到新值的属性，趋势只记这些 */
+
+  arr.forEach(p=>{
+    const id = p.identifier;
+    const raw = p.value;
+    const v = Number(raw);
+    /* 先按“数值”判断：OneNET 有时把数字发成字符串（"78"），
+     * 不能因为 typeof 是 string 就当文本，否则渲染时 v.toFixed 会炸。
+     * 只有真的转不成数字（ota_state / message 等）才当字符串属性。 */
+    const isNum = (typeof raw === 'number' && isFinite(raw)) ||
+                  (typeof raw === 'string' && raw.trim() !== '' && isFinite(v));
+
+    if (!isNum){
+      if (typeof raw === 'string'){
+        props[id] = raw;
+        propStale[id] = false;
+      }
+      return;
+    }
+
+    /* 体征类上报 0 = 这一轮没测到：保留上次的值和时间，只标“上次” */
+    if (isVital(id) && v <= 0){
+      propStale[id] = true;
+      return;
+    }
+
+    props[id] = v;
+    propStale[id] = false;
+    /* 补传的数据带云端采集时刻；实时上报不带 time，就用本地收到的时间 */
+    const t = Number(p.time);
+    propTime[id] = (isFinite(t) && t > 0) ? t : Date.now();
+    fresh[id] = true;
+    if (isFinite(t) && t > newest) newest = t;
+  });
+
+  if (newest > 0) dataTs = newest;
+
+  /* 离线时云端仍会返回缓存值：这时不刷新“更新于”，也不往趋势里重复塞旧值 */
+  if (online){
+    markUpdated((newest > 0) ? newest : Date.now());
+    pushHistory(fresh);
+    saveVitalSnapshot();
+  }
+}
+
+async function fetchOnline(){
+  try{
+    const d = await apiGet('/device/detail?product_id=' + encodeURIComponent(cfg.pid) +
+      '&device_name=' + encodeURIComponent(cfg.dev));
+    const s = d && (d.status !== undefined ? d.status : d.device_status);
+    online = (s === 1 || s === '1' || s === 'online');
+  }catch(e){
+    /* 查在线状态失败 = 无法确认在线，一律当离线。
+     * 之前这里用「最近 3 分钟内有更新」兜底，反而会在刚掉线时把 online 设回 true，
+     * 于是 fetchProps 又把“更新于”刷成当前时间——离线时“更新于”本该停住不动。 */
+    online = false;
+  }
+}
+
+/* ================= 本地历史（趋势图） ================= */
+let his = {};
+try{ his = JSON.parse(localStorage.getItem(HIS_KEY) || '{}'); }catch(e){ his = {}; }
+/* 老缓存里可能存着 0（没测到 / 未录入）的点，先清掉——
+ * 0 不是采样值，画在图上会变成一条掉到底的假曲线 */
+Object.keys(his).forEach(k=>{
+  const arr = Array.isArray(his[k]) ? his[k] : [];
+  his[k] = arr
+    .filter(p => Array.isArray(p) && isFinite(p[1]) && Number(p[1]) > 0)
+    .map(p => [Number(p[0]) || 0, Number(p[1])]);   /* 旧缓存可能存成字符串，统一转数字 */
+});
+const HIS_MAX = 720;                       // 约 1 小时（5 秒一条）
+function pushHistory(fresh){
+  const keys = ['heart_rate','spo2','body_temp','body_humidity','blood_glucose',
+                'step_count','battery_percent','systolic_pressure','diastolic_pressure'];
+  const t = Date.now();
+  keys.forEach(k=>{
+    /* fresh 传进来时：只记录本轮真的采到新值的属性，
+     * 否则“上次的值”会被反复写进趋势，看起来像一直在测 */
+    if (fresh && fresh[k] !== true) return;
+    const v = props[k];
+    /* 只记真正采到的值：0 表示这一轮没测到（或没录入），不该当成采样点 */
+    if (!isFinite(v) || v <= 0) return;
+    (his[k] = his[k] || []).push([t, v]);
+    if (his[k].length > HIS_MAX) his[k].splice(0, his[k].length - HIS_MAX);
+  });
+  try{ localStorage.setItem(HIS_KEY, JSON.stringify(his)); }catch(e){}
+}
+
+/* ================= 渲染 ================= */
+function render(){
+  const alerts = getAlerts();
+  const banner = document.getElementById('banner');
+  if (alerts.length){ banner.className = 'banner show'; banner.innerHTML = '⚠️ ' + alerts.join(' · '); }
+  else banner.className = 'banner';
+
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  CARDS.forEach(c=>{
+    const v = props[c.id];
+    const has = isFinite(v);
+    const isAlert = alerts.length && isAlertCard(c.id);
+    /* 软提醒：不触发报警、但值得提一句的（目前只有"睡眠不足"） */
+    const softBadge = (!isAlert && c.badge) ? (c.badge(v) || '') : '';
+
+    const card = document.createElement('div');
+    card.className = 'card' + (isAlert ? ' alert' : '');
+    card.style.setProperty('--c', c.color);
+
+    let valText = '--', subText = '';
+    if (c.id === 'bp'){
+      valText = bpText();
+      subText = (props.systolic_pressure>0 && props.diastolic_pressure>0) ? '' : '未录入';
+    } else if (has){
+      valText = c.fmt(v);
+      subText = c.sub ? c.sub(v) : '';
+    }
+
+    const big = String(valText).length > 5 ? ' sm' : '';
+    card.innerHTML =
+      '<div class="chead">' +
+        '<div class="ci" style="background:' + c.tint + ';color:' + c.color + '">' + ICONS[c.icon] + '</div>' +
+        '<div class="ct"><div class="ck">' + c.name + '</div><div class="csub">' + c.hint + '</div></div>' +
+        (isAlert ? '<span class="awarn">报警</span>'
+                 : (softBadge ? '<span class="awarn soft">' + softBadge + '</span>' : '')) +
+      '</div>' +
+      '<div class="cval"><span class="cv' + big + '">' + valText + '</span><span class="cu">' + c.unit + '</span></div>' +
+      '<div class="cfoot">' +
+        (subText ? (subText + ' · ') : '') +
+        (function(){
+          const ts = propTime[c.id] || (c.id === 'bp' ? propTime.systolic_pressure : 0);
+          if (!ts) return '点击查看趋势';
+          const stale = propStale[c.id] || (c.id === 'bp' ? propStale.systolic_pressure : false);
+          return '更新于 ' + fmtFull(ts) + (stale ? '（上次）' : '');
+        })() +
+      '</div>';
+
+    card.addEventListener('click', ()=> openDetail(c));
+    grid.appendChild(card);
+  });
+
+  document.getElementById('lastUpd').textContent =
+    lastOk ? ('更新于 ' + fmtFull(lastOk)) : '等待数据';
+
+  refreshDetailIfOpen();   /* 详情弹窗里正在看最新时，采样记录跟着刷新 */
+}
+function isAlertCard(id){
+  const t = thresholds();
+  const v = props[id];
+  if (!isFinite(v)) return false;
+  if (id === 'heart_rate') return (v>0 && (v>t.hr_high || v<t.hr_low));
+  if (id === 'spo2') return (v>0 && v<t.spo2_low);
+  if (id === 'blood_glucose'){ const m=v/G; return (m>0 && (m>t.bs_high || m<t.bs_low)); }
+  if (id === 'body_temp') return (v>0 && v>t.temp_high);
+  return false;
+}
+function renderStatus(){
+  const dot = document.getElementById('dot'), tx = document.getElementById('stText');
+  const pill = document.getElementById('stPill');
+  dot.className = 'dot ' + (online ? 'on' : 'off');
+  pill.className = 'st ' + (online ? 'on' : 'off');
+  tx.textContent = online ? '在线' : '离线 · 联网后自动补传';
+  document.getElementById('pidTxt').textContent = cfg.pid;
+  document.getElementById('devTxt').textContent = cfg.dev;
+  renderDevSel();
+}
+
+/* 首页顶部：设备切换下拉框（多手表） */
+function renderDevSel(){
+  const sel = document.getElementById('devSel');
+  if (!sel) return;
+  const cur = cfg.active;
+  /* 只有一台设备时把下拉框藏起来，单设备页面更干净 */
+  sel.style.display = (cfg.devices && cfg.devices.length > 1) ? '' : 'none';
+  sel.innerHTML = '';
+  (cfg.devices || []).forEach((d, i) => {
+    const o = document.createElement('option');
+    o.value = String(i);
+    o.textContent = (d.name || d.dev) + ' · ' + d.dev;
+    if (i === cur) o.selected = true;
+    sel.appendChild(o);
+  });
+}
+
+async function onDevSwitch(){
+  const sel = document.getElementById('devSel');
+  if (!sel) return;
+  const i = Number(sel.value);
+  if (!isFinite(i) || i === cfg.active) return;
+  applyDevice(i);
+
+  /* 切设备：清掉上一个设备的本机缓存，别把数据串到下一块表 */
+  props = {}; his = {}; localStorage.removeItem(HIS_KEY);
+  localStorage.removeItem(VITAL_SNAP_KEY);
+  lastOk = 0; dataTs = 0; propTime = {}; propStale = {};
+  renderStatus();
+  try{ await fetchOnline(); await fetchProps(); render(); }catch(e){ render(); }
+}
+
+/* ================= 详情弹窗（趋势） ================= */
+let detCard = null;
+/* 历史回溯的状态（声明在这里，避免函数在初始化阶段访问时踩到 TDZ） */
+let detHist = null;
+let detHistMode = false;
+let detHistLoading = false;
+let detHistAt = 0;
+let detHistTimer = 0;
+/* 本机缓存的最近采样统计（最多 1 小时） */
+function cardStats(c){
+  const key = (c.id === 'bp') ? 'systolic_pressure' : c.id;
+  const arr = (his[key] || []).filter(p => Array.isArray(p) && isFinite(p[1]) && p[1] > 0);
+  if (!arr.length) return null;
+  let mn = Infinity, mx = -Infinity, sum = 0;
+  arr.forEach(p => { const v = p[1]; if (v < mn) mn = v; if (v > mx) mx = v; sum += v; });
+  return { n: arr.length, min: mn, max: mx, avg: sum / arr.length,
+           from: arr[0][0], to: arr[arr.length - 1][0] };
+}
+/* 该指标的报警范围（云端下发的阈值优先） */
+function thrTextFor(id){
+  const t = thresholds();
+  const num = v => Number(v);
+  if (id === 'heart_rate') return num(t.hr_low) + ' ~ ' + num(t.hr_high) + ' bpm';
+  if (id === 'spo2') return '≥ ' + num(t.spo2_low) + ' %';
+  if (id === 'bp') return '收缩 ' + num(t.sbp_low) + '~' + num(t.sbp_high) +
+                          ' / 舒张 ' + num(t.dbp_low) + '~' + num(t.dbp_high) + ' mmHg';
+  if (id === 'body_temp') return num(t.temp_low).toFixed(1) + ' ~ ' + num(t.temp_high).toFixed(1) + ' ℃';
+  if (id === 'blood_glucose') return num(t.bs_low).toFixed(1) + ' ~ ' + num(t.bs_high).toFixed(1) + ' mmol/L';
+  return '';
+}
+/* 单点是否越界（用于列表里标红），判定口径与卡片报警保持一致 */
+function isPointAlert(id, v){
+  const t = thresholds();
+  if (!isFinite(v) || v <= 0) return false;
+  if (id === 'heart_rate')    return v < Number(t.hr_low) || v > Number(t.hr_high);
+  if (id === 'spo2')          return v < Number(t.spo2_low);
+  if (id === 'body_temp')     return v > Number(t.temp_high);
+  if (id === 'blood_glucose'){ const m = v / G; return m > Number(t.bs_high) || m < Number(t.bs_low); }
+  return false;
+}
+
+/* 采样记录：每张卡片一个采样点，显示完整日期 + 时分秒 + 数值。
+ * 最新排在最左（打开就能看到当前值），向右滑动看更早的记录。 */
+function renderDetailPoints(c){
+  const box  = document.getElementById('detPts');
+  const cnt  = document.getElementById('detPtsCount');
+  const hint = document.getElementById('detPtsHint');
+  if (!box) return;
+
+  const key = (c.id === 'bp') ? 'systolic_pressure' : c.id;
+  /* 历史模式看的是 detHistMode（滑块是否离开"最新"），不是"有没有数据"。
+   * 用 detHist.length 判断的话，某个时段云端没记录时会掉进本机缓存，
+   * 于是拖到 11-05 却列出 11-07 的采样点。 */
+  const histMode = detHistMode;
+  const arr = histMode
+    ? (detHist || []).map(p => [p.t, p.v])
+    : (his[key] || []).filter(p => Array.isArray(p) && isFinite(p[1]) && p[1] > 0);
+  if (!arr.length){
+    box.innerHTML = '<div class="ptempty">' +
+      (histMode ? ((detHistMode && detHistLoading) ? '正在读取云端历史…'
+                                                   : '这个时间段没有采样点，左右滑动换个时间再试')
+                : '还没有采样点 —— 保持页面打开，每收到一次数据就会记录一条') + '</div>';
+    cnt.textContent = '0 条';
+    hint.textContent = histMode ? '左右滑动切换时间 · 列表跟随时间线' : '记录来自本机缓存（最多 1 小时），换设备或清缓存会从头开始';
+    return;
+  }
+
+  /* 血压按时间戳配舒张压（两条同时推入，时间戳相同） */
+  let dia = null;
+  if (c.id === 'bp'){
+    dia = {};
+    (his.diastolic_pressure || []).forEach(p => { if (Array.isArray(p)) dia[p[0]] = p[1]; });
+  }
+
+  const LIMIT = 120;
+  const shown = arr.slice(-LIMIT).reverse();
+  const fmtVal = (c.id === 'bp') ? (x => x.toFixed(0)) : c.fmt;
+  const unit = (c.id === 'bp') ? 'mmHg' : c.unit;
+
+  box.innerHTML = shown.map(p => {
+    const d = new Date(p[0]);
+    const pad = n => String(n).padStart(2, '0');
+    const dd = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    const tt = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+
+    let val, alert = false;
+    if (c.id === 'bp'){
+      const dv = (dia && isFinite(dia[p[0]])) ? dia[p[0]] : null;
+      val = fmtVal(p[1]) + (dv === null ? '' : ('/' + fmtVal(dv))) + ' mmHg';
+    } else {
+      val = fmtVal(p[1]) + (unit ? (' ' + unit) : '');
+      alert = isPointAlert(c.id, p[1]);
+    }
+
+    return '<div class="ptitem' + (alert ? ' alert' : '') + '">' +
+             '<div class="pd">' + dd + '</div>' +
+             '<div class="pt2">' + tt + '</div>' +
+             '<div class="pv">' + val + '</div>' +
+           '</div>';
+  }).join('');
+
+  cnt.textContent = arr.length + ' 条' + (arr.length > LIMIT ? ' · 显示最近 ' + LIMIT : '');
+  hint.textContent = histMode
+    ? '云端历史 · 上下滑看这一段，左右滑动切换时间 · 红底为超出报警范围'
+    : '最新在最上 · 上下滑看更早 · 红底为超出报警范围';
+  box.scrollTop = 0;
+}
+
+/* 弹窗开着时，新数据进来就刷新列表；但如果用户已经滑到右侧看历史，
+ * 就不动它（否则会被拽回最左，打断浏览）。 */
+function refreshDetailIfOpen(){
+  const m = document.getElementById('mDet');
+  if (!detCard || !m || !m.classList.contains('show')) return;
+  if (detHistMode) return;   /* 历史模式下列表是静态的，别被 5 秒刷新拽回本机数据 */
+  const box = document.getElementById('detPts');
+  if (!box || box.scrollTop > 8) return;   /* 用户往下翻了历史，就不动它 */
+  renderDetailPoints(detCard);
+}
+
+/* 详情顶部信息。历史模式下**不能**再显示"数据时间 / 本机趋势 / 统计区间"——
+ * 那几行永远是本机最近 1 小时的统计，摆在 11-05 的滑块下面会让人以为
+ * "查到了 11-05 的数据"，其实图还是 11-07 的。历史模式改成显示云端那一段。 */
+function detailHeadHtml(c){
+  /* 步数、睡眠都是累计值，本机趋势（min/avg/max）和曲线都没意义，换成按天合计 */
+  if (c.id === 'step_count') return stepHeadHtml();
+  if (c.id === 'sleep_minutes' || c.id === 'deep_sleep_minutes') return sleepHeadHtml();
+
+  const v = props[c.id];
+  let now = '--', extra = '';
+  if (c.id === 'bp'){
+    now = bpText();
+    extra = '收缩压 ' + (props.systolic_pressure||0) + ' / 舒张压 ' + (props.diastolic_pressure||0) + ' mmHg';
+  } else if (isFinite(v)){
+    now = c.fmt(v) + ' ' + c.unit;
+    if (c.id === 'blood_glucose') extra = '原始值 ' + v.toFixed(0) + ' mg/dL';
+    /* 睡眠/深睡都已经是固件真实上报的字段了（见 iot_cloud.c 的 sleep_minutes /
+     * deep_sleep_minutes），不再提示"暂未统计"。 */
+  }
+
+  let html = '<div class="kv"><span>当前值</span><b>' + now + '</b></div>';
+  if (extra) html += '<div class="kv"><span>说明</span><b>' + extra + '</b></div>';
+
+  if (detHistMode){
+    const n = (detHist || []).length;
+    html += '<div class="kv"><span>历史时段</span><b>' + fmtFull(detHistAt) +
+            ' 前 ' + Math.round(HIST_LOOKBACK_MS / 60000) + ' 分钟</b></div>';
+    html += '<div class="kv"><span>云端数据</span><b>' +
+            (detHistLoading ? '读取中…'
+                            : (n ? (n + ' 点 · ' + fmtShort(detHist[0].t) + ' ~ ' + fmtShort(detHist[n-1].t))
+                                 : '该时段无记录（曲线和列表为空是正常的）')) + '</b></div>';
+    html += '<div class="kv"><span>本机趋势</span><b>已切到云端历史，见下方曲线</b></div>';
+    return html;
+  }
+
+  const ts = propTime[c.id] || (c.id === 'bp' ? propTime.systolic_pressure : 0) || lastOk;
+  const st = cardStats(c);
+  const unit = (c.id === 'bp') ? 'mmHg' : c.unit;
+  const thr = thrTextFor(c.id);
+  /* bp 的 c.fmt 返回“收缩/舒张”文本，统计值要用纯数字格式 */
+  const fmtStat = (c.id === 'bp') ? (x => x.toFixed(0)) : c.fmt;
+  const staleNow = propStale[c.id] || (c.id === 'bp' ? propStale.systolic_pressure : false);
+
+  html += '<div class="kv"><span>数据时间</span><b>' + fmtFull(ts) +
+          (staleNow ? '（上次）' : '') + '</b></div>';
+  html += '<div class="kv"><span>本机趋势</span><b>' +
+          (st ? (st.n + ' 点 · 均 ' + fmtStat(st.avg) + ' · 低 ' + fmtStat(st.min) + ' · 高 ' + fmtStat(st.max) + ' ' + unit)
+              : '暂无（保持页面打开才会累积）') + '</b></div>';
+  if (st) html += '<div class="kv"><span>统计区间</span><b>' + fmtShort(st.from) + ' ~ ' + fmtShort(st.to) + '</b></div>';
+  if (thr) html += '<div class="kv"><span>报警范围</span><b>' + thr + '</b></div>';
+  return html;
+}
+
+/* ================= 步数：按天合计 + 每小时增量 =================
+ * step_count 是"当天累计值"，直接把曲线画出来没意义（永远往上爬），
+ * 所以这里按天聚合：日合计 = 当天最后一次累计（计数器跨天会归零），
+ * 每小时步数 = 该小时最后一次累计 − 上一小时最后一次累计。
+ * 数据来自 OneNET 云端历史（本机只缓存 1 小时）；limit 实测可到 1000/页，按页取完。 */
+const DAY_CACHE = {};         /* '标识|YYYY-MM-DD' -> { pts, agg, loading, err, at } */
+let stepDay = 0;              /* 步数：0 = 今天，1 = 昨天 */
+let stepSelHour = null;       /* 点中的那根柱子 */
+let sleepDay = 0;             /* 睡眠：0 = 今天，1 = 昨天 */
+let sleepSelHour = null;
+function dayKeyOf(ident, off){ return ident + '|' + stepDayKey(off); }
+
+function stepPad(n){ return String(n).padStart(2, '0'); }
+function stepDayStart(off){
+  const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - off); return d;
+}
+function stepDayKey(off){
+  const d = stepDayStart(off);
+  return d.getFullYear() + '-' + stepPad(d.getMonth() + 1) + '-' + stepPad(d.getDate());
+}
+function stepValueAt(pts, ts){
+  let v = null;
+  for (let i = 0; i < pts.length; i++){
+    if (pts[i].t <= ts) v = pts[i].v; else break;
+  }
+  return v;
+}
+/* 当天总步数：计数器中途归零过（重启）→ 最后一条就是当天累计；
+ * 一直没归零（设备昨天就在跑）→ 用 末值 − 首值，别把昨天以前的也算进来。 */
+function stepDayTotal(pts){
+  if (!pts.length) return 0;
+  let reset = false;
+  for (let i = 1; i < pts.length; i++){
+    if (pts[i].v < pts[i - 1].v - 50){ reset = true; break; }
+  }
+  const last = pts[pts.length - 1].v;
+  return Math.max(0, Math.round(reset ? last : last - pts[0].v));
+}
+function stepAgg(pts, dayStart){
+  const lastOfHour = new Array(24).fill(null);
+  pts.forEach(p => {
+    const h = Math.floor((p.t - dayStart) / 3600000);
+    if (h >= 0 && h < 24) lastOfHour[h] = p.v;
+  });
+  const hourly = new Array(24).fill(0);
+  let prev = pts.length ? pts[0].v : 0;
+  for (let h = 0; h < 24; h++){
+    if (lastOfHour[h] === null) continue;
+    let d = lastOfHour[h] - prev;
+    if (d < 0) d = lastOfHour[h];          /* 这一小时里归零过 */
+    hourly[h] = Math.max(0, Math.round(d));
+    prev = lastOfHour[h];
+  }
+  return { hourly: hourly, total: stepDayTotal(pts) };
+}
+async function dayFetch(ident, off){
+  const s = stepDayStart(off).getTime();
+  const e = Math.min(Date.now(), s + 86400000 - 1);
+  const pts = [];
+  let offset = 0;
+  for (let page = 0; page < 6; page++){
+    const d = await apiGet('/thingmodel/query-device-property-history' +
+      '?product_id=' + encodeURIComponent(cfg.pid) +
+      '&device_name=' + encodeURIComponent(cfg.dev) +
+      '&identifier=' + encodeURIComponent(ident) +
+      '&start_time=' + s + '&end_time=' + e +
+      '&sort=1&offset=' + offset + '&limit=1000');
+    const list = (d && d.list) || [];
+    list.forEach(o => {
+      const t = Number(o.time), v = parseFloat(o.value);
+      if (isFinite(t) && isFinite(v)) pts.push({ t: t, v: v });
+    });
+    if (list.length < 1000) break;
+    offset += list.length;
+  }
+  pts.sort((a, b) => a.t - b.t);
+  const uniq = [];
+  pts.forEach(p => {
+    if (uniq.length && p.t === uniq[uniq.length - 1].t) uniq[uniq.length - 1] = p;
+    else uniq.push(p);
+  });
+  return { pts: uniq, agg: stepAgg(uniq, s) };
+}
+async function dayEnsure(ident, off){
+  const key = dayKeyOf(ident, off);
+  const c = DAY_CACHE[key];
+  if (c && c.loading) return;
+  /* 昨天不会变，读到一次就够；今天 45 秒内不重复拉 */
+  if (c && c.agg && (off === 1 || Date.now() - c.at < 45000)) return;
+
+  DAY_CACHE[key] = { pts: c && c.pts, agg: c && c.agg, loading: true, at: c ? c.at : 0 };
+  if (detCard && isDayDetail(detCard.id)) renderDetailHead();
+  try{
+    const r = await dayFetch(ident, off);
+    DAY_CACHE[key] = { pts: r.pts, agg: r.agg, loading: false, at: Date.now() };
+  }catch(err){
+    DAY_CACHE[key] = { pts: c && c.pts, agg: c && c.agg, loading: false,
+                       err: err && err.message ? err.message : String(err), at: Date.now() };
+  }
+  if (detCard && isDayDetail(detCard.id)) renderDetailHead();
+}
+/* 这几个指标是"当天累计值"，详情页统一用按天视图 */
+function isDayDetail(id){
+  return id === 'step_count' || id === 'sleep_minutes' || id === 'deep_sleep_minutes';
+}
+function renderDetailHead(){
+  if (!detCard) return;
+  const head = document.getElementById('detBody');
+  if (head) head.innerHTML = detailHeadHtml(detCard);
+}
+function stepHeadHtml(){
+  const tKey = dayKeyOf('step_count', 0), yKey = dayKeyOf('step_count', 1);
+  const tC = DAY_CACHE[tKey], yC = DAY_CACHE[yKey];
+  const cur = DAY_CACHE[dayKeyOf('step_count', stepDay)];
+  const agg = cur && cur.agg;
+  const fmtN = n => (n === null || n === undefined || !isFinite(n)) ? '—' : Math.round(n).toLocaleString('zh-CN');
+
+  /* 今日累计优先用设备实时值，云端聚合只作兜底 */
+  const todayVal = (isFinite(props.step_count) && props.step_count > 0)
+    ? Math.round(props.step_count)
+    : (tC && tC.agg ? tC.agg.total : null);
+  const yVal = (yC && yC.agg) ? yC.agg.total : null;
+
+  /* 最近一小时 = 当前累计 − 一小时前的累计。云端最后一条太旧（手表离线）就算不出来，
+   * 否则会显示成"最近 1 小时 0 步"，比不显示更容易误导。 */
+  let lastHour = null;
+  if (tC && tC.pts && tC.pts.length && todayVal !== null){
+    const lastPt = tC.pts[tC.pts.length - 1];
+    if (Date.now() - lastPt.t < 15 * 60000){
+      const v0 = stepValueAt(tC.pts, Date.now() - 3600000);
+      if (v0 !== null) lastHour = Math.max(0, Math.round(todayVal - v0));
+    }
+  }
+
+  let html = '<div class="stepsum">' +
+    '<div class="sb"><div class="k">今日累计</div><div class="v">' + fmtN(todayVal) + '<small>步</small></div></div>' +
+    '<div class="sb"><div class="k">昨日合计</div><div class="v">' +
+      (yVal !== null ? fmtN(yVal) + '<small>步</small>'
+                     : (yC && yC.loading ? '<small>读取中…</small>' : '<small>—</small>')) +
+    '</div></div>' +
+    '<div class="sb"><div class="k">最近 1 小时</div><div class="v">' +
+      (lastHour !== null ? fmtN(lastHour) + '<small>步</small>' : '<small>—</small>') +
+    '</div></div>' +
+  '</div>';
+
+  html += '<div class="sttabs">' +
+    '<button type="button" data-stepday="0" class="' + (stepDay === 0 ? 'on' : '') + '">今天</button>' +
+    '<button type="button" data-stepday="1" class="' + (stepDay === 1 ? 'on' : '') + '">昨天</button>' +
+  '</div>';
+
+  if (!agg){
+    html += '<div class="stepload">' + (cur && cur.err ? ('读取云端失败：' + cur.err) : '正在读取云端历史…') + '</div>';
+    return html;
+  }
+
+  const h = agg.hourly;
+  const sum = h.reduce((a, b) => a + b, 0);
+  const max = Math.max.apply(null, h.concat([1]));
+  const peakH = h.indexOf(Math.max.apply(null, h));
+  const nowH = new Date().getHours();
+
+  html += '<div class="stepchart">';
+  for (let i = 0; i < 24; i++){
+    const v = h[i];
+    const pct = Math.max(2, Math.round(v / max * 100));
+    const cls = 'col' + (v <= 0 ? ' zero' : '')
+      + (stepDay === 0 && i === nowH && v > 0 ? ' now' : '')
+      + (stepSelHour === i ? ' on' : '');
+    html += '<div class="' + cls + '" data-stephour="' + i + '" title="' +
+              stepPad(i) + ':00–' + stepPad(i) + ':59 ' + v + ' 步">' +
+              '<div class="bar" style="height:' + pct + '%"></div></div>';
+  }
+  html += '</div>' +
+    '<div class="stepaxis">';
+  for (let i = 0; i < 24; i++){
+    html += '<span>' + (i === 0 || i === 6 || i === 12 || i === 18 || i === 23 ? i : '') + '</span>';
+  }
+  html += '</div>';
+
+  if (sum <= 0){
+    html += '<div class="stephint">这天还没有步数记录。</div>';
+  } else if (stepSelHour !== null && h[stepSelHour] > 0){
+    html += '<div class="stephint"><b>' + stepPad(stepSelHour) + ':00–' + stepPad(stepSelHour) +
+            ':59</b> 走了 ' + fmtN(h[stepSelHour]) + ' 步，占这天 ' +
+            Math.round(h[stepSelHour] / sum * 100) + '%</div>';
+  } else {
+    html += '<div class="stephint">点柱子看某个小时 · 峰值在 <b>' + stepPad(peakH) + ':00</b>（' +
+            fmtN(h[peakH]) + ' 步），合计 <b>' + fmtN(sum) + ' 步</b></div>';
+  }
+  if (cur && cur.err) html += '<div class="stephint">云端只读到一部分：' + cur.err + '</div>';
+  return html;
+}
+/* ---- 睡眠：和步数同一套按天聚合，只是柱子表示"这一小时睡了多少分钟" ---- */
+function sleepHeadHtml(){
+  const s0 = DAY_CACHE[dayKeyOf('sleep_minutes', 0)];
+  const s1 = DAY_CACHE[dayKeyOf('sleep_minutes', 1)];
+  const d0 = DAY_CACHE[dayKeyOf('deep_sleep_minutes', 0)];
+  const d1 = DAY_CACHE[dayKeyOf('deep_sleep_minutes', 1)];
+  const curS = DAY_CACHE[dayKeyOf('sleep_minutes', sleepDay)];
+  const curD = DAY_CACHE[dayKeyOf('deep_sleep_minutes', sleepDay)];
+
+  const liveS = isFinite(props.sleep_minutes) ? props.sleep_minutes : null;
+  const liveD = isFinite(props.deep_sleep_minutes) ? props.deep_sleep_minutes : null;
+
+  /* 今日优先用设备实时值，云端聚合兜底 */
+  const todayMin = (liveS !== null && liveS > 0) ? liveS : (s0 && s0.agg ? s0.agg.total : null);
+  const yMin = (s1 && s1.agg) ? s1.agg.total : null;
+  const todayDeep = (liveD !== null && liveD > 0) ? liveD : (d0 && d0.agg ? d0.agg.total : null);
+
+  const num = m => (m === null || m === undefined || !isFinite(m)) ? null : (Math.round(m) / 60).toFixed(1);
+  const hhmm = m => {
+    const t = Math.round(m || 0);
+    return (t >= 60 ? (Math.floor(t / 60) + ' 小时 ') : '') + (t % 60) + ' 分';
+  };
+  const cell = (label, val, extra) =>
+    '<div class="sb"><div class="k">' + label + '</div><div class="v">' +
+      (val === null ? '<small>—</small>' : val + '<small>小时</small>') +
+    '</div>' + (extra ? '<div class="x">' + extra + '</div>' : '') + '</div>';
+
+  const deepRatio = (todayMin && todayDeep !== null && todayMin > 0)
+    ? ('占 ' + Math.round(todayDeep / todayMin * 100) + '%') : '';
+
+  let html = '<div class="stepsum">' +
+    cell('今日睡眠', num(todayMin), '') +
+    cell('昨日睡眠', num(yMin), '') +
+    cell('今日深睡', num(todayDeep), deepRatio) +
+  '</div>';
+
+  html += '<div class="ststep"><div class="sttabs">' +
+    '<button type="button" data-sleepday="0" class="' + (sleepDay === 0 ? 'on' : '') + '">今天</button>' +
+    '<button type="button" data-sleepday="1" class="' + (sleepDay === 1 ? 'on' : '') + '">昨天</button>' +
+  '</div><span class="stlegend"><i></i>睡眠<i class="d"></i>深睡</span></div>';
+
+  const aggS = curS && curS.agg;
+  const err = (curS && curS.err) || (curD && curD.err);
+  if (!aggS){
+    html += '<div class="stepload">' +
+      (err ? ('读取云端失败：' + err) : '正在读取云端历史…') + '</div>';
+    return html;
+  }
+
+  const hS = aggS.hourly;
+  const hD = (curD && curD.agg) ? curD.agg.hourly : new Array(24).fill(0);
+  const sum = hS.reduce((a, b) => a + b, 0);
+  const peakH = hS.indexOf(Math.max.apply(null, hS));
+  const nowH = new Date().getHours();
+
+  html += '<div class="stepchart sleep">';
+  for (let i = 0; i < 24; i++){
+    const v = hS[i];
+    const dv = Math.min(hD[i] || 0, v);
+    const pct = Math.max(2, Math.round(Math.min(60, v) / 60 * 100));   /* 满格 = 这一小时睡满 60 分 */
+    const inner = v > 0 ? Math.round(dv / v * 100) : 0;
+    const cls = 'col' + (v <= 0 ? ' zero' : '')
+      + (sleepDay === 0 && i === nowH && v > 0 ? ' now' : '')
+      + (sleepSelHour === i ? ' on' : '');
+    html += '<div class="' + cls + '" data-sleephour="' + i + '" title="' +
+              stepPad(i) + ':00–' + stepPad(i) + ':59 睡 ' + v + ' 分（深睡 ' + dv + ' 分）">' +
+              '<div class="bar" style="height:' + pct + '%">' +
+                (inner > 0 ? '<i style="height:' + inner + '%"></i>' : '') +
+              '</div></div>';
+  }
+  html += '</div>' +
+    '<div class="stepaxis">';
+  for (let i = 0; i < 24; i++){
+    html += '<span>' + (i === 0 || i === 6 || i === 12 || i === 18 || i === 23 ? i : '') + '</span>';
+  }
+  html += '</div>';
+
+  if (sum <= 0){
+    html += '<div class="stephint">这天还没有睡眠记录 —— 手表睡眠页开始计时后才会有数据。</div>';
+  } else if (sleepSelHour !== null && hS[sleepSelHour] > 0){
+    html += '<div class="stephint"><b>' + stepPad(sleepSelHour) + ':00–' + stepPad(sleepSelHour) +
+            ':59</b> 睡了 ' + hhmm(hS[sleepSelHour]) +
+            (hD[sleepSelHour] > 0 ? ('，其中深睡 ' + hhmm(hD[sleepSelHour])) : '') + '</div>';
+  } else {
+    html += '<div class="stephint">点柱子看某个小时 · 这段共 <b>' + hhmm(sum) +
+            '</b>，最多的一小时是 <b>' + stepPad(peakH) + ':00</b>（' + hhmm(hS[peakH]) +
+            (hD[peakH] > 0 ? ('，深睡 ' + hhmm(hD[peakH])) : '') + '）</div>';
+  }
+  if (err) html += '<div class="stephint">云端只读到一部分：' + err + '</div>';
+  return html;
+}
+
+function onStepHeadClick(e){
+  const t = e.target;
+  const closest = sel => (t && t.closest) ? t.closest(sel) : null;
+
+  const sTab = closest('[data-stepday]');
+  if (sTab){
+    const off = Number(sTab.dataset.stepday);
+    if (off !== stepDay){
+      stepDay = off;
+      stepSelHour = null;
+      dayEnsure('step_count', off);
+      renderDetailHead();
+    }
+    return;
+  }
+  const sCol = closest('[data-stephour]');
+  if (sCol){
+    const i = Number(sCol.dataset.stephour);
+    stepSelHour = (stepSelHour === i) ? null : i;
+    renderDetailHead();
+    return;
+  }
+
+  const pTab = closest('[data-sleepday]');
+  if (pTab){
+    const off = Number(pTab.dataset.sleepday);
+    if (off !== sleepDay){
+      sleepDay = off;
+      sleepSelHour = null;
+      dayEnsure('sleep_minutes', off);
+      dayEnsure('deep_sleep_minutes', off);
+      renderDetailHead();
+    }
+    return;
+  }
+  const pCol = closest('[data-sleephour]');
+  if (pCol){
+    const i = Number(pCol.dataset.sleephour);
+    sleepSelHour = (sleepSelHour === i) ? null : i;
+    renderDetailHead();
+  }
+}
+
+function openDetail(c){
+  detCard = c;
+  const dayMode = isDayDetail(c.id);
+  const title = (c.id === 'step_count') ? '步数'
+              : ((c.id === 'sleep_minutes' || c.id === 'deep_sleep_minutes') ? '睡眠' : c.name);
+  document.getElementById('detTitle').textContent = title;
+  document.getElementById('detBody').innerHTML = detailHeadHtml(c);
+  document.getElementById('detHint').textContent = (c.id === 'step_count')
+    ? '上面是今天/昨天的合计与每小时步数（读云端历史），下面是最近 1 小时的采样记录'
+    : ((c.id === 'sleep_minutes' || c.id === 'deep_sleep_minutes')
+        ? '上面是今天/昨天的睡眠合计与每小时睡了多久（读云端历史，深色为深睡），下面是最近 1 小时的采样记录'
+        : '曲线默认是本机最近采样（最多 1 小时）；想看更早的数据，用下面「历史回溯」拖到对应时刻');
+  document.getElementById('mDet').classList.add('show');
+  /* 步数/睡眠是累计值，那条"本机 1 小时曲线"永远是一条平线，直接藏掉，别占地方 */
+  document.getElementById('detChart').style.display = dayMode ? 'none' : '';
+  histBarReset();      /* 每次打开都回到"最新"，别带着上次的历史状态 */
+  histBarSetup();
+  drawChart();
+  renderDetailPoints(c);
+
+  /* 先读今天，再顺手把昨天也读回来（昨日合计要等它） */
+  if (c.id === 'step_count'){
+    stepDay = 0;
+    stepSelHour = null;
+    dayEnsure('step_count', 0).then(function(){ return dayEnsure('step_count', 1); });
+  }else if (c.id === 'sleep_minutes' || c.id === 'deep_sleep_minutes'){
+    sleepDay = 0;
+    sleepSelHour = null;
+    Promise.all([dayEnsure('sleep_minutes', 0), dayEnsure('deep_sleep_minutes', 0)])
+      .then(function(){
+        return Promise.all([dayEnsure('sleep_minutes', 1), dayEnsure('deep_sleep_minutes', 1)]);
+      });
+  }
+}
+/* ================= 历史回溯（云端历史数据） =================
+ * 本机缓冲 his[] 只留最近 1 小时（720 点），想看更早的必须问云端。
+ * OneNET 的接口是 GET /thingmodel/query-device-property-history，
+ * limit 上限 100，所以不能一次拉 7 天——改成"拖到哪就取那一小段"：
+ * 滑块代表最近 HIST_DAYS 天内的一个时刻，取该时刻前后各 8 分钟（约 100 点）。 */
+const HIST_DAYS = 7;        /* 可回溯天数，想更长改这里 */
+/* 往前找多久：够 100 点就停。5 秒一报时 100 点≈8 分钟，上报慢时能覆盖更长时间 */
+const HIST_LOOKBACK_MS = 30 * 60 * 1000;
+
+
+function histBarReset(){
+  detHist = null;
+  detHistMode = false;
+  detHistLoading = false;
+  detHistAt = 0;
+  const r = document.getElementById('detHistRange');
+  if (r) r.value = 100;
+  const tl = document.getElementById('detHistTime');
+  if (tl) tl.textContent = '最新';
+  const tip = document.getElementById('detHistHint');
+  if (tip) tip.textContent = '拖到左边看更早的数据（最近 ' + HIST_DAYS + ' 天）· 曲线为「该时刻往前 100 个采样点」';
+  const box = document.getElementById('detPtsBox');
+  if (box) box.style.display = '';
+  if (detCard) {
+    const head = document.getElementById('detBody');
+    if (head) head.innerHTML = detailHeadHtml(detCard);   /* 顶部切回"本机"字段 */
+    renderDetailPoints(detCard);                          /* 回到本机最新采样 */
+  }
+}
+
+function histBarSetup(){
+  const bar = document.getElementById('detHistBar');
+  if (!bar) return;
+  /* 血压是收缩/舒张两条曲线，历史回溯暂不支持；步数、睡眠改用「今天/昨天」切换，
+   * 都藏掉，免得两套时间控件打架 */
+  const dayMode = detCard && isDayDetail(detCard.id);
+  bar.style.display = (detCard && detCard.id !== 'bp' && !dayMode) ? '' : 'none';
+}
+
+async function loadHistSlice(t){
+  if (!detCard || detCard.id === 'bp') return;
+  const tip = document.getElementById('detHistHint');
+  if (tip) tip.textContent = '正在读取云端历史…';
+  detHistLoading = true;
+  const head0 = document.getElementById('detBody');
+  if (head0) head0.innerHTML = detailHeadHtml(detCard);
+  try{
+    const d = await apiGet('/thingmodel/query-device-property-history' +
+      '?product_id=' + encodeURIComponent(cfg.pid) +
+      '&device_name=' + encodeURIComponent(cfg.dev) +
+      '&identifier=' + encodeURIComponent(detCard.id) +
+      '&start_time=' + (t - HIST_LOOKBACK_MS) +
+      '&end_time=' + t +
+      '&sort=2&offset=0&limit=100');   /* 倒序：取这个时刻之前最新的 100 个点 */
+    const list = (d && d.list) || [];
+    detHist = list.map(o => ({ t: Number(o.time), v: parseFloat(o.value) }))
+                  .filter(p => isFinite(p.t) && isFinite(p.v))
+                  .sort((a, b) => a.t - b.t);
+    if (tip) tip.textContent = detHist.length
+      ? ('云端历史 ' + detHist.length + ' 点 · 截至 ' + fmtShort(t))
+      : '这个时间段没有记录，换个位置再试';
+  }catch(e){
+    detHist = [];
+    if (tip) tip.textContent = '读取失败：' + e.message;
+  }
+  detHistLoading = false;
+  /* 顶部信息、采样记录、曲线一起切到这段云端历史 */
+  const head = document.getElementById('detBody');
+  if (head) head.innerHTML = detailHeadHtml(detCard);
+  renderDetailPoints(detCard);
+  drawChart();
+}
+
+function onHistSlide(){
+  const el = document.getElementById('detHistRange');
+  if (!el) return;
+  const pct = Number(el.value);
+  if (pct >= 99.5){                 /* 拖到最右 = 回到最新 */
+    histBarReset();
+    drawChart();
+    return;
+  }
+  const span = HIST_DAYS * 24 * 3600 * 1000;
+  detHistAt = Math.round(Date.now() - span * (1 - pct / 100));
+
+  /* 关键：一旦离开"最新"就进入历史模式，哪怕云端这段时间没记录。
+   * 之前用 detHist.length 判断 → 空结果会退化成"本机 1 小时"，图和数据都对不上。 */
+  detHistMode = true;
+  detHist = null;               /* 先清掉上一段，别让旧切片留在图上 */
+  detHistLoading = true;
+  const head = document.getElementById('detBody');
+  if (head && detCard) head.innerHTML = detailHeadHtml(detCard);
+  renderDetailPoints(detCard);
+  drawChart();
+
+  const tl = document.getElementById('detHistTime');
+  if (tl) tl.textContent = fmtFull(detHistAt);
+  clearTimeout(detHistTimer);
+  detHistTimer = setTimeout(() => loadHistSlice(detHistAt), 350);   /* 拖动时别每格都请求 */
+}
+
+function hexA(hex, a){
+  const n = parseInt(hex.slice(1), 16);
+  return 'rgba(' + ((n>>16)&255) + ',' + ((n>>8)&255) + ',' + (n&255) + ',' + a + ')';
+}
+function drawChart(){
+  const cv = document.getElementById('detChart');
+  if (!detCard) return;
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle = '#fbfdff'; ctx.fillRect(0,0,W,H);
+
+  const pad = 34;
+  ctx.strokeStyle = '#eef2f8'; ctx.lineWidth = 1;
+  for (let i=0;i<=4;i++){
+    const y = pad + (H - pad*2) * i/4;
+    ctx.beginPath(); ctx.moveTo(pad,y); ctx.lineTo(W-pad,y); ctx.stroke();
+  }
+
+  /* 只取真正采到的点（>0）；0 是“这一轮没测到”，不画 */
+  /* 历史模式只画云端那一段；没记录就是空的，绝不能回退到本机缓存
+   *（否则拖到 11-05 会画出 11-07 的曲线）。 */
+  const seriesOf = id => detHistMode
+    ? (detHist || []).slice()
+    : (his[id] || [])
+        .filter(p => Array.isArray(p) && isFinite(p[1]) && p[1] > 0)
+        .map(p => ({ t: p[0], v: p[1] }));
+
+  let series = [];
+  if (detCard.id === 'bp'){
+    const sbp = seriesOf('systolic_pressure').slice(-120);
+    /* 舒张压按时间戳配，避免两条序列索引错位 */
+    const dia = {};
+    (his.diastolic_pressure || []).forEach(p => {
+      if (Array.isArray(p) && isFinite(p[1]) && p[1] > 0) dia[p[0]] = p[1];
+    });
+    const dbp = sbp.filter(p => isFinite(dia[p.t])).map(p => ({ t: p.t, v: dia[p.t] }));
+    series = [
+      { color: detCard.color, width: 3,   fill: true,  pts: sbp },
+      { color: '#e67e22',     width: 2.5, fill: false, pts: dbp },
+    ];
+  } else {
+    series = [{ color: detCard.color, width: 3, fill: true, pts: seriesOf(detCard.id).slice(-120) }];
+  }
+
+  const all = series.reduce((a, s2) => a.concat(s2.pts), []);
+  if (!all.length){
+    ctx.fillStyle = '#b3bccb'; ctx.font = '600 20px -apple-system,sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText((detHistMode && detHistLoading) ? '正在读取云端历史…'
+                 : (detHistMode ? '该时段没有记录' : '暂无采样数据'), W/2, H/2);
+    return;
+  }
+
+  /* ---- X 轴按真实时间排布：每个点落在它实际发生的时刻 ---- */
+  let t0 = all[0].t, t1 = all[all.length-1].t;
+  all.forEach(p => { if (p.t < t0) t0 = p.t; if (p.t > t1) t1 = p.t; });
+  const single = (all.length === 1);
+  if (t1 - t0 < 1000) t1 = t0 + 1000;
+
+  let mn = all[0].v, mx = all[0].v;
+  all.forEach(p => { if (p.v < mn) mn = p.v; if (p.v > mx) mx = p.v; });
+  if (mx - mn < 1){ mx += 1; mn -= 1; }
+
+  const X = t => single ? W/2 : pad + (W - pad*2) * ((t - t0) / (t1 - t0));
+  const Y = v => H - pad - (H - pad*2) * ((v - mn)/(mx - mn));
+
+  /* ---- 连续曲线：整条一次连完（中间没数据的地方就是一段长直线），
+   *      每个真实采样点再画一个小圆点，点的稀疏/空缺一眼可见 ---- */
+  series.forEach(se => {
+    const pts = se.pts;
+    if (!pts.length) return;
+
+    if (se.fill && pts.length > 1){
+      ctx.beginPath();
+      pts.forEach((p,i) => i ? ctx.lineTo(X(p.t), Y(p.v)) : ctx.moveTo(X(p.t), Y(p.v)));
+      ctx.lineTo(X(pts[pts.length-1].t), H - pad);
+      ctx.lineTo(X(pts[0].t), H - pad);
+      ctx.closePath();
+      ctx.fillStyle = hexA(se.color, .10); ctx.fill();
+    }
+
+    ctx.beginPath();
+    ctx.strokeStyle = se.color; ctx.lineWidth = se.width;
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    pts.forEach((p,i) => i ? ctx.lineTo(X(p.t), Y(p.v)) : ctx.moveTo(X(p.t), Y(p.v)));
+    ctx.stroke();
+
+    /* 数据点：白心 + 彩色描边，密的时候自动缩小，不糊成一条粗线 */
+    const r = pts.length > 90 ? 1.7 : (pts.length > 45 ? 2.2 : 3);
+    pts.forEach(p => {
+      ctx.beginPath();
+      ctx.arc(X(p.t), Y(p.v), r, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = se.color;
+      ctx.stroke();
+    });
+  });
+
+  /* ---- 时间刻度：左下起点、右下终点（同一天只显示时分秒） ---- */
+  const hhmmss = t => {
+    const d = new Date(t), p2 = n => String(n).padStart(2,'0');
+    return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds());
+  };
+  const sameDay = new Date(t0).toDateString() === new Date(t1).toDateString();
+  const label = t => sameDay ? hhmmss(t) : fmtShort(t);
+  ctx.fillStyle = '#9aa6b6'; ctx.font = '600 16px -apple-system,sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(label(t0), pad, H - 8);
+  if (!single){
+    ctx.textAlign = 'right';
+    ctx.fillText(label(t1), W - pad, H - 8);
+  }
+
+  ctx.font = '600 18px -apple-system,sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(mx.toFixed(1), 6, pad + 6);
+  ctx.fillText(mn.toFixed(1), 6, H - pad + 4);
+}
+
+/* ================= 详情弹窗：左右滑动 = 平移时间线 =================
+ * 不再用来切换指标（切指标回首页点卡片即可）。
+ * 左滑 = 看更早的历史，右滑 = 回到更新；本质上是驱动历史回溯滑块。 */
+(function initDetailSwipe(){
+  const sheet = document.querySelector('#mDet .sheet');
+  if (!sheet) return;
+
+  let pid = null, sx = 0, sy = 0;
+
+  sheet.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    /* 采样记录列表、历史回溯滑块各自有横向滚动/拖动，别抢它们的操作 */
+    if (e.target.closest && e.target.closest('#detHistBar')) {   /* 只有滑块本体保留自己的拖动 */
+      pid = null; return;
+    }
+    pid = e.pointerId;
+    sx = e.clientX;
+    sy = e.clientY;
+  });
+
+  sheet.addEventListener('pointerup', e => {
+    if (pid === null || e.pointerId !== pid) return;
+    pid = null;
+    if (!detCard || detCard.id === 'bp') return;   /* 血压没有历史回溯 */
+
+    const dx = e.clientX - sx;
+    const dy = e.clientY - sy;
+    /* 横向位移够大、且明显大于竖向，才当"看时间线"，否则是上下滚动 */
+    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+
+    const r = document.getElementById('detHistRange');
+    if (!r) return;
+
+    const cur = Number(r.value);
+    /* 每 8px ≈ 1% 时间线（7 天 × 1% ≈ 1.7 小时），整屏横滑 ≈ 几十% */
+    const step = Math.max(2, Math.round(Math.abs(dx) / 8));
+    let next = dx < 0 ? cur - step : cur + step;
+    next = Math.max(0, Math.min(100, next));
+    r.value = next;
+    onHistSlide();   /* 复用滑块逻辑：加载该时刻的云端历史 */
+  });
+
+  sheet.addEventListener('pointercancel', () => { pid = null; });
+})();
+
+/* ================= 阈值设置 ================= */
+function openThr(){
+  const t = thresholds();
+  const box = document.getElementById('thrForm');
+  box.innerHTML = '';
+  THR_ITEMS.forEach(it=>{
+    const wrap = document.createElement('div');
+    wrap.innerHTML = '<label>' + it.label + '（' + it.unit + '）</label>' +
+      '<input type="number" step="' + it.step + '" id="thr_' + it.k + '" value="' + t[it.k] + '">';
+    box.appendChild(wrap);
+  });
+  document.getElementById('thrMsg').className = 'msg';
+  document.getElementById('thrMsg').textContent = '';
+  document.getElementById('mThr').classList.add('show');
+}
+async function saveThr(){
+  const params = {};
+  THR_ITEMS.forEach(it=>{
+    const el = document.getElementById('thr_' + it.k);
+    const v = Number(el.value);
+    if (isFinite(v)) params[it.k] = it.step === 1 ? Math.round(v) : v;
+  });
+  const msg = document.getElementById('thrMsg');
+  msg.className = 'msg'; msg.textContent = '下发中…';
+  try{
+    await setProps(params);
+    cfg.thr = { ...cfg.thr, ...params };
+    saveCfg();
+    msg.className = 'msg ok'; msg.textContent = '已下发，等待手表回传确认…';
+    setTimeout(async ()=>{
+      try{ await fetchProps(); render(); }
+      catch(e){}
+      const t = thresholds();
+      const same = THR_ITEMS.every(it => Math.abs(t[it.k] - params[it.k]) < 0.01);
+      msg.className = 'msg ' + (same ? 'ok' : '');
+      msg.textContent = same ? '✓ 手表已确认新阈值' : '已保存；手表下次上报后生效';
+    }, 6000);
+  }catch(e){
+    msg.className = 'msg err'; msg.textContent = '下发失败：' + e.message;
+  }
+}
+async function setProps(params){
+  /* OneNET 设置设备属性：params 直接是 {identifier: 值}，不要包 {value:..} */
+  return await apiPost('/thingmodel/set-device-property', {
+    product_id: cfg.pid, device_name: cfg.dev, params: params
+  });
+}
+
+/* ================= 显示设置：自动息屏时长 ================= */
+/* 走和阈值同一条属性设置通道（blank_sec），固件收到后写 NVS 并回传。
+ * 回传是独立报文，所以即使 OneNET 物模型里没登记这个属性，也不会连累体征数据。 */
+function blankSecNow(){
+  /* 云端回传 > 本地上次设置 > 默认 15 */
+  const v = Number(props.blank_sec);
+  if (isFinite(v) && v >= 5 && v <= 120) return Math.round(v);
+  const c = Number(cfg.blankSec);
+  if (isFinite(c) && c >= 5 && c <= 120) return Math.round(c);
+  return 15;
+}
+function openDisp(){
+  document.getElementById('blankInput').value = blankSecNow();
+  twPaint();
+  calibPaint('hrsmoothRange', 'hr_smooth', 88);
+  calibPaint('contactDcRange', 'contact_dc', 2500);
+  calibPaint('hrMaxRange', 'hr_max', 130);
+  calibPaint('hrMinRange', 'hr_min', 50);
+  calibPaint('greenDriveRange', 'green_drive', 10);
+  const m = document.getElementById('dispMsg');
+  m.className = 'msg'; m.textContent = '';
+  document.getElementById('mDisp').classList.add('show');
+}
+/* ---------- 触摸亮屏 / 按住息屏开关 ----------
+ * 和"自动息屏时间"同一个弹窗，走属性 touch_wake（1=触摸可用：点一下亮、按住熄；0=只能按键2）。
+ * 手表端这两个动作共用一个开关，网页只发这一个属性。 */
+function touchWakeOn(){
+  const v = props.touch_wake;
+  if (v === undefined || v === null || v === '') return true;   /* 云端还没值：按默认"开" */
+  return Number(v) !== 0;
+}
+function twPaint(){
+  const sw = document.getElementById('twSw');
+  const knob = document.getElementById('twKnob');
+  const hint = document.getElementById('twHint');
+  if (!sw || !knob) return;
+  const on = touchWakeOn();
+  sw.style.background = on ? '#2563eb' : '#cbd5e1';
+  knob.style.transform = on ? 'translateX(21px)' : 'none';
+  if (hint){
+    hint.textContent = on ? '开：点一下亮、按住熄；关：只能按键2' : '关：触摸不响应，只能按按键2';
+    hint.style.color = on ? '#2563eb' : '#94a3b8';
+  }
+}
+async function twToggle(){
+  const next = !touchWakeOn();
+  const before = props.touch_wake;
+  props.touch_wake = next ? 1 : 0;   /* 先乐观更新，失败再回滚 */
+  twPaint();
+  const m = document.getElementById('dispMsg');
+  if (m){ m.className = 'msg'; m.textContent = '下发中…'; }
+  try{
+    await setProps({ touch_wake: next ? 1 : 0 });
+    if (m){
+      m.className = 'msg ok';
+      m.textContent = next ? '已开启触摸亮屏 / 按住息屏' : '已关闭触摸亮屏 / 按住息屏（只能按按键2）';
+    }
+    setTimeout(async ()=>{
+      try{ await fetchProps(); render(); }catch(e){}
+      twPaint();
+    }, 6000);
+  }catch(e){
+    props.touch_wake = before;
+    twPaint();
+    if (m){ m.className = 'msg err'; m.textContent = '下发失败：' + e.message; }
+  }
+}
+
+/* ---------- 心率平滑强度滑块 ----------
+ * 走 hr_smooth 属性（70~95，对应 alpha 0.70~0.95）。拖动只预览，松手（change）才下发。 */
+function hrSmoothNow(){
+  const v = props.hr_smooth;
+  if (v === undefined || v === null || v === '') return 88;   /* 云端还没值：默认 88 */
+  const n = Math.round(Number(v));
+  return (n >= 70 && n <= 95) ? n : 88;
+}
+function hrSmoothPaint(){
+  const r = document.getElementById('hrsmoothRange');
+  const val = document.getElementById('hrsmoothVal');
+  if (!r || !val) return;
+  const v = hrSmoothNow();
+  r.value = v;
+  val.textContent = v;
+}
+function onHrSmoothInput(){
+  const r = document.getElementById('hrsmoothRange');
+  const val = document.getElementById('hrsmoothVal');
+  if (!r || !val) return;
+  val.textContent = r.value;   /* 拖动时只预览，松手才下发 */
+}
+async function onHrSmoothChange(){
+  const r = document.getElementById('hrsmoothRange');
+  if (!r) return;
+  const v = Math.round(Number(r.value));
+  const m = document.getElementById('dispMsg');
+  if (m){ m.className = 'msg'; m.textContent = '下发平滑强度 ' + v + '…'; }
+  try{
+    await setProps({ hr_smooth: v });
+    if (m){ m.className = 'msg ok'; m.textContent = '已设置心率平滑强度 ' + v; }
+  }catch(e){
+    hrSmoothPaint();   /* 失败回滚显示 */
+    if (m){ m.className = 'msg err'; m.textContent = '下发失败：' + e.message; }
+  }
+}
+
+/* ---------- 心率校准滑块（通用：佩戴灵敏度/心率测量上限/心率测量下限/灯光强度） ---------- */
+function calibVal(key, def){
+  const v = props[key];
+  if (v === undefined || v === null || v === '') return def;
+  const n = Math.round(Number(v));
+  return isFinite(n) ? n : def;
+}
+/* 数字显示元素的 id 是 xxxVal（不带 Range），滑块的 id 是 xxxRange。
+ * 之前直接拼 id+'Val' 得到 xxxRangeVal，页面里根本没有这个元素，
+ * 于是 paint/input 双双 early-return —— 滑块和数字永远停在 HTML 默认值。 */
+function calibValEl(id){
+  return document.getElementById(id.replace('Range', '') + 'Val');
+}
+function calibPaint(id, key, def){
+  const r = document.getElementById(id);
+  const val = calibValEl(id);
+  if (!r || !val) return;
+  const v = calibVal(key, def);
+  r.value = v;
+  val.textContent = v;
+}
+function calibInput(id){
+  const r = document.getElementById(id);
+  const val = calibValEl(id);
+  if (!r || !val) return;
+  val.textContent = r.value;   /* 拖动只预览，松手才下发 */
+}
+async function calibChange(id, key, def){
+  const r = document.getElementById(id);
+  if (!r) return;
+  const v = Math.round(Number(r.value));
+  const m = document.getElementById('dispMsg');
+  if (m){ m.className = 'msg'; m.textContent = '下发 ' + v + '…'; }
+  try{
+    const p = {}; p[key] = v;
+    await setProps(p);
+    if (m){ m.className = 'msg'; m.textContent = '已下发 ' + v + '，等手表回传…'; }
+    /* 回读确认：下发会立刻唤醒手表的上报任务，正常 1~2 秒就回传新值。
+     * 但手表离线/上报间隔长时要多等一会儿，所以查三次（约 2.5s / 6s / 10s），
+     * 不要一次没读到就报"固件没烧"——那多半只是还没上报。 */
+    const delays = [2500, 3500, 4000];   /* 三次之间的间隔，累计 2.5 / 6 / 10 秒 */
+    const attempt = async (i)=>{
+      try{ await fetchProps(); }catch(e){}
+      const got = Number(props[key]);
+      const has = isFinite(got);
+      if (has && got === v){
+        if (m){ m.className = 'msg ok'; m.textContent = '已设置并生效：' + v; }
+        calibPaint(id, key, def);
+        return;
+      }
+      if (i < delays.length - 1){
+        setTimeout(()=>attempt(i + 1), delays[i + 1]);
+        return;
+      }
+      if (!online){
+        if (m){ m.className = 'msg'; m.textContent = '已下发并排队：手表当前离线，联网后自动生效'; }
+      } else if (!has){
+        if (m){ m.className = 'msg err'; m.textContent = '已下发，但云端读不到 ' + key + '（物模型没导入这个属性）'; }
+      } else {
+        if (m){ m.className = 'msg err'; m.textContent = '已下发，但云端还是 ' + got + '（确认固件已烧最新版）'; }
+      }
+      calibPaint(id, key, def);   /* 用云端真实值刷新滑块 */
+    };
+    setTimeout(()=>attempt(0), delays[0]);
+  }catch(e){
+    calibPaint(id, key, def);   /* 失败回滚显示 */
+    if (m){ m.className = 'msg err'; m.textContent = '下发失败：' + e.message; }
+  }
+}
+
+async function saveDisp(){
+  const el = document.getElementById('blankInput');
+  const m = document.getElementById('dispMsg');
+  let sec = Math.round(Number(el.value));
+  if (!isFinite(sec)) sec = 15;
+  if (sec < 5 || sec > 120){
+    m.className = 'msg err';
+    m.textContent = '请输入 5 ~ 120 之间的秒数';
+    el.focus();
+    return;
+  }
+  el.value = sec;
+  m.className = 'msg'; m.textContent = '下发中…';
+  try{
+    await setProps({ blank_sec: sec });
+    cfg.blankSec = sec; saveCfg();
+    m.className = 'msg ok'; m.textContent = '已下发，等待手表确认…';
+    setTimeout(async ()=>{
+      try{ await fetchProps(); render(); }catch(e){}
+      const got = Number(props.blank_sec);
+      if (got === sec){
+        m.className = 'msg ok';
+        m.textContent = '✓ 手表已改为 ' + sec + ' 秒';
+      }else{
+        m.className = 'msg';
+        m.textContent = '已下发。若手表一直不回传，请确认 OneNET 物模型里已添加 blank_sec（int32）';
+      }
+    }, 6000);
+  }catch(e){
+    m.className = 'msg err'; m.textContent = '下发失败：' + e.message;
+  }
+}
+
+/* ================= 连接设置 ================= */
+function openCfg(){
+  const d = cfg.devices[cfg.active];
+  document.getElementById('cfgName').value = (d && d.name) || cfg.dev || '';
+  document.getElementById('cfgPid').value = cfg.pid;
+  document.getElementById('cfgDev').value = cfg.dev;
+  document.getElementById('cfgKey').value = cfg.key;
+  document.getElementById('cfgHost').value = cfg.host || '';
+  document.getElementById('cfgMsg').className = 'msg';
+  document.getElementById('cfgMsg').textContent = '';
+  document.getElementById('mCfg').classList.add('show');
+}
+async function saveCfgFromForm(){
+  const pid = document.getElementById('cfgPid').value.trim();
+  const dev = document.getElementById('cfgDev').value.trim();
+  const key = document.getElementById('cfgKey').value.trim();
+  const host = document.getElementById('cfgHost').value.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+  const msg = document.getElementById('cfgMsg');
+  if (!pid || !dev || !key){ msg.className='msg err'; msg.textContent='前三项都要填'; return; }
+  cfg.pid = pid; cfg.dev = dev; cfg.key = key; cfg.host = host;
+  const d = cfg.devices[cfg.active];
+  if (d) d.name = document.getElementById('cfgName').value.trim() || dev;
+  syncActiveDevice();
+  saveCfg();
+  msg.className = 'msg'; msg.textContent = '连接中…';
+  try{
+    props = {}; his = {}; localStorage.removeItem(HIS_KEY);
+    localStorage.removeItem(VITAL_SNAP_KEY);   /* 换了设备，别带上一个设备的上次值 */
+    lastOk = 0;                       /* 换了设备就别显示上一个设备的时间 */
+    dataTs = 0;
+    propTime = {};
+    propStale = {};
+    await fetchOnline(); await fetchProps(); render(); renderStatus();
+    msg.className = 'msg ok'; msg.textContent = '连接成功';
+    setTimeout(()=>{ document.getElementById('mCfg').classList.remove('show'); }, 700);
+  }catch(e){
+    msg.className = 'msg err'; msg.textContent = '连接失败：' + e.message;
+  }
+}
+
+/* ================= 发送文字到手表 ================= */
+const msgInput = document.getElementById('msgInput');
+const msgCount = document.getElementById('msgCount');
+msgInput.addEventListener('input', ()=>{
+  msgCount.textContent = msgInput.value.length + ' / 512';
+});
+
+/* 消息图片：固定 160×90，只走局域网直传（/msg?img=1，和壁纸同一套取模方式）。
+ * 不走 OneNET：base64 JPEG 有 4~7KB，白嫖账号的额度扛不住，也没必要。 */
+const MSG_IMG_W = 160, MSG_IMG_H = 90;
+const msgCanvas = document.getElementById('msgPrev');
+const msgCtx = msgCanvas.getContext('2d');
+let msgRGB565 = null;
+
+const MSG_IMG_TIP = '图片统一压成 160×90，和文字一起发：文字在上、图片在下，弹窗里可上下滑动。' +
+  '图片走同一 WiFi 直传（不消耗云平台额度，手机和手表要在同一个网络）；' +
+  '不选图片时，纯文字仍然走云平台，多远都能发。';
+
+function msgImgHint(t){ document.getElementById('msgImgHint').textContent = t; }
+
+function msgImgClear(){
+  msgRGB565 = null;
+  msgCtx.clearRect(0, 0, MSG_IMG_W, MSG_IMG_H);
+  document.getElementById('btnMsgImgClear').disabled = true;
+  document.getElementById('msgImgFile').value = '';
+  msgImgHint(MSG_IMG_TIP);
+}
+
+function msgImgLoad(file){
+  const r = new FileReader();
+  r.onload = () => {
+    const im = new Image();
+    im.onload = () => {
+      /* cover：短边铺满，居中裁切，保证比例不变 */
+      const s = Math.max(MSG_IMG_W / im.width, MSG_IMG_H / im.height);
+      const w = im.width * s, h = im.height * s;
+      msgCtx.clearRect(0, 0, MSG_IMG_W, MSG_IMG_H);
+      msgCtx.drawImage(im, (MSG_IMG_W - w) / 2, (MSG_IMG_H - h) / 2, w, h);
+
+      const d = msgCtx.getImageData(0, 0, MSG_IMG_W, MSG_IMG_H).data;
+      const bytes = new Uint8Array(MSG_IMG_W * MSG_IMG_H * 2);
+      for (let i = 0, j = 0; i < d.length; i += 4){
+        const v = ((d[i] >> 3) << 11) | ((d[i + 1] >> 2) << 5) | (d[i + 2] >> 3);
+        bytes[j++] = v & 255;
+        bytes[j++] = (v >> 8) & 255;
+      }
+      msgRGB565 = bytes;
+
+      document.getElementById('btnMsgImgClear').disabled = false;
+      msgImgHint('图片已就绪：160×90，' + (MSG_IMG_W * MSG_IMG_H * 2 / 1024) + ' KB，' +
+                 '点「发送至手表」会通过同一 WiFi 直接送到手表。');
+    };
+    im.onerror = () => msgImgHint('这张图片打不开，换一张试试');
+    im.src = r.result;
+  };
+  r.readAsDataURL(file);
+}
+
+document.getElementById('btnMsgImg').onclick = () => document.getElementById('msgImgFile').click();
+document.getElementById('msgImgFile').onchange = e => {
+  const f = e.target.files && e.target.files[0];
+  if (f) msgImgLoad(f);
+};
+document.getElementById('btnMsgImgClear').onclick = msgImgClear;
+
+/* 局域网直传：body = u16 文字长度 + 文字 + 160×90 RGB565 */
+async function msgSendLan(text){
+  const host = (cfg.host || '').trim();
+  if (!host) throw new Error('还没有手表地址');
+
+  const enc = new TextEncoder().encode(text || '');
+  const body = new Uint8Array(2 + enc.length + msgRGB565.length);
+  body[0] = enc.length & 255;
+  body[1] = (enc.length >> 8) & 255;
+  body.set(enc, 2);
+  body.set(msgRGB565, 2 + enc.length);
+
+  const r = await fetch('http://' + host + '/msg?img=1', { method: 'POST', body });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+}
+
+async function sendMessageToWatch(){
+  const text = msgInput.value.trim();
+  const out = document.getElementById('sendMsg');
+  const btn = document.getElementById('btnSendMsg');
+
+  if (!text && !msgRGB565){
+    out.className = 'msg err';
+    out.textContent = '先输入文字，或者选一张图片';
+    return;
+  }
+
+  btn.disabled = true;
+  out.className = 'msg';
+
+  /* 带图片：只走局域网直传（图片 28.8KB，走云平台会吃额度，没这个必要） */
+  if (msgRGB565){
+    const host = (cfg.host || '').trim();
+    if (!host){
+      out.className = 'msg err';
+      out.textContent = '图片要走同一 WiFi：[设置] 里填一下手表 IP（手表联网后会自动识别），' +
+                        '或者去掉图片，纯文字可以走云平台';
+      btn.disabled = false;
+      return;
+    }
+
+    out.textContent = '通过同一 WiFi 直传（文字 + 图片）…';
+    try{
+      await msgSendLan(text);
+      out.className = 'msg ok';
+      out.textContent = '已通过同一 WiFi 直传到手表（文字在上、图片在下，弹窗里可滑动）';
+      btn.disabled = false;
+      return;
+    }catch(e){
+      /* 直传失败（多半是手机不在手表那个 WiFi）：有文字就退回云平台，至少文字能到 */
+      if (text && online){
+        out.textContent = '图片没发出去，改用云平台补发文字…';
+        try{
+          await setProps({ message: text });
+          out.className = 'msg err';
+          out.textContent = '图片没发出去（手机和手表不在同一个 WiFi？）' +
+                            '，文字已通过云平台送达';
+        }catch(e2){
+          out.className = 'msg err';
+          out.textContent = '发送失败：' + e2.message;
+        }
+      } else if (!text){
+        out.className = 'msg err';
+        out.textContent = '图片发送失败：手机要和手表连同一个 WiFi（手表 IP ' + host + '）';
+      } else {
+        out.className = 'msg err';
+        out.textContent = '图片发送失败：' + e.message;
+      }
+      btn.disabled = false;
+      return;
+    }
+  }
+
+  /* 纯文字：保持原样走云平台 */
+  if (!online){
+    out.className = 'msg err';
+    out.textContent = '设备当前离线，请等手表上线后再发';
+    btn.disabled = false;
+    return;
+  }
+
+  out.textContent = '发送中…';
+  try{
+    /* 走 OneNET 属性设置：产品物模型里的字符串属性 message */
+    await setProps({ message: text });
+    out.className = 'msg ok';
+    out.textContent = '已发送，手表会亮屏并弹出消息窗口';
+  }catch(e){
+    out.className = 'msg err';
+    const m = String(e.message || e);
+    if (m.indexOf('identifier not exist') >= 0 || m.indexOf('10411') >= 0){
+      out.textContent = '发送失败：产品物模型里还没有 message 属性，请先在 OneNET 控制台添加';
+    } else {
+      out.textContent = '发送失败：' + m;
+    }
+  }finally{
+    btn.disabled = false;
+  }
+}
+
+/* ================= 固件升级（OneNET 远程升级） =================
+ * 网页只负责“下指令 + 看进度”，升级包仍在控制台上传。
+ * 物模型需要两个属性：
+ *   ota_cmd   string  读写   网页下发 "check" / "upgrade"
+ *   ota_state string  只读   手表上报 "1.0.3|downloading|45"
+ */
+const OTA_ST = {
+  idle:'空闲', checking:'正在检查…', latest:'已是最新版本',
+  found:'发现新版本，可以升级', downloading:'下载中', done:'写入完成，正在重启',
+  failed:'升级失败', error:'检查失败'
+};
+let otaVer = '', otaState = '', otaPct = 0, otaIp = '';
+
+function parseOta(){
+  const raw = props['ota_state'];
+  if (typeof raw !== 'string' || !raw) return false;
+  const parts = raw.split('|');
+  otaVer = (parts[0] || '').trim();
+  otaState = (parts[1] || '').trim();
+  otaPct = Number(parts[2]) || 0;
+
+  /* 第 4 段是手表自己上报的局域网 IP：自动记住，以后不用手填地址 */
+  const ip = (parts[3] || '').trim();
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip) && ip !== '0.0.0.0') {
+    otaIp = ip;
+    if ((cfg.host || '') !== ip) {
+      cfg.host = ip;
+      saveCfg();
+    }
+  }
+  return true;
+}
+
+function renderOta(){
+  if (!parseOta()) return;
+  document.getElementById('otaVer').textContent = otaVer ? ('v' + otaVer) : '--';
+  const ipEl = document.getElementById('otaIp');
+  if (ipEl) ipEl.textContent = otaIp ? ('http://' + otaIp + '/') : '未识别';
+  const stText = OTA_ST[otaState] || otaState || '--';
+  document.getElementById('otaSt').textContent =
+    (otaState === 'downloading' || otaState === 'done') ? (stText + ' ' + otaPct + '%') : stText;
+
+  otaPct = Math.max(0, Math.min(100, otaPct));
+  document.getElementById('otaBar').style.width = otaPct + '%';
+  document.getElementById('otaBar').style.background =
+    otaState === 'failed' ? '#ef4444' : (otaState === 'found' ? '#f59e0b' : '#22c55e');
+  document.getElementById('otaBar').parentElement.style.opacity =
+    (otaState === 'downloading' || otaState === 'done') ? '1' : '.35';
+
+  document.getElementById('btnOtaUp').disabled = (otaState !== 'found');
+}
+
+async function otaSend(cmd){
+  const out = document.getElementById('otaMsg');
+  if (!online){ out.className = 'msg err'; out.textContent = '设备离线，等手表联网后再试'; return; }
+  out.className = 'msg'; out.textContent = '下发中…';
+  try{
+    await setProps({ ota_cmd: cmd });
+    out.className = 'msg ok';
+    out.textContent = (cmd === 'check')
+      ? '已通知手表检查更新，5 秒内看下面的状态'
+      : '已通知手表开始升级，请保持供电和联网';
+  }catch(e){
+    const m = String(e.message || e);
+    out.className = 'msg err';
+    out.textContent = (m.indexOf('identifier not exist') >= 0 || m.indexOf('10411') >= 0)
+      ? '下发失败：物模型里还没有 ota_cmd 属性，先去控制台「功能定义」添加'
+      : '下发失败：' + m;
+  }
+}
+
+/* ---- 首页壁纸：浏览器裁成 240x280 并转 RGB565，直接 POST 给手表 ---- */
+const wpFileEl = document.getElementById('wpFile');
+const wpPrev   = document.getElementById('wpPrev');
+let wpReady = false;
+
+async function wpPick(file){
+  if (!file) return;
+  const out = document.getElementById('otaMsg');
+  try{
+    /* 用 data: URL 而不是 blob:，避免 file:// 页面下 canvas 被判“污染”导致 getImageData 报错 */
+    const dataUrl = await new Promise((res, rej)=>{
+      const fr = new FileReader();
+      fr.onload = ()=>res(fr.result);
+      fr.onerror = rej;
+      fr.readAsDataURL(file);
+    });
+
+    const img = new Image();
+    await new Promise((res, rej)=>{ img.onload = res; img.onerror = rej; img.src = dataUrl; });
+
+    /* 等比缩放后居中裁切（cover），保证不变形铺满 240x280 */
+    const s = Math.max(240 / img.width, 280 / img.height);
+    const w = img.width * s, h = img.height * s;
+    const ctx = wpPrev.getContext('2d');
+    ctx.clearRect(0, 0, 240, 280);
+    ctx.drawImage(img, (240 - w) / 2, (280 - h) / 2, w, h);
+
+    document.getElementById('wpTip').textContent = file.name;
+    document.getElementById('btnWpUpload').disabled = false;
+    wpReady = true;
+    out.className = 'msg'; out.textContent = '已裁切为 240×280，点「上传并设为壁纸」生效';
+  }catch(e){
+    out.className = 'msg err'; out.textContent = '图片读取失败：' + e.message;
+  }
+}
+
+function wpToRGB565(){
+  const d = wpPrev.getContext('2d').getImageData(0, 0, 240, 280).data;
+  const buf = new Uint8Array(240 * 280 * 2);
+  for (let i = 0, j = 0; i < d.length; i += 4){
+    const v = ((d[i] >> 3) << 11) | ((d[i+1] >> 2) << 5) | (d[i+2] >> 3);  /* RGB565 */
+    buf[j++] = v & 0xFF;          /* 小端：低字节在前 */
+    buf[j++] = (v >> 8) & 0xFF;
+  }
+  return buf;
+}
+
+/* 一键：直接把图片 POST 给手表（手表自带 HTTP 服务，不需要电脑开服务） */
+async function wpUpload(){
+  const out = document.getElementById('otaMsg');
+  if (!wpReady){ out.className = 'msg err'; out.textContent = '先选一张图片'; return; }
+
+  const host = (cfg.host || '').trim();
+  if (!host){
+    out.className = 'msg err';
+    out.textContent = '还没识别到手表地址：确认手表已联网，且物模型里有 ota_state 属性（string / 只读 / 64），手表上报一次后这里会自动出现';
+    return;
+  }
+
+  out.className = 'msg'; out.textContent = '正在上传到手表…';
+  try{
+    const r = await fetch('http://' + host + '/up', {
+      method: 'POST',
+      /* 用 text/plain 属于“简单请求”，浏览器不会先发 OPTIONS 预检，避免 405 拦截 */
+      headers: { 'Content-Type': 'text/plain' },
+      body: wpToRGB565()
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    out.className = 'msg ok';
+    out.textContent = '✔ 已换好，看手表屏幕（已写入 Flash，重启也在）';
+  }catch(e){
+    out.className = 'msg err';
+    out.textContent = '上传失败：' + e.message +
+      '（确认手机/电脑和手表连的是同一个 WiFi，且手表地址没填错）';
+  }
+}
+
+/* ================= 小电视壁纸库（72 张，按类分包懒加载） =================
+ * wpindex.js       全部 72 张的元数据 + 缩略图（首屏加载，约 0.4MB）
+ * wpdata/<类>.js   该类完整的 .bin base64，只在要烧录时才注入（每类 3~10MB）
+ * 这样页面首屏很轻，又不用为了 72 段视频把整页撑到几百 MB。
+ * 协议见 web_up.c：/tv/list、/tv?clear、/tv?slot=NN&hold、/tv?commit、/tv?rotate
+ */
+const WP_TOTAL_FALLBACK = 4063232;                 /* storage 0x3E0000 */
+const WP_CAT_NAME = { clear:'晴空', cloudy:'多云', fog:'雾',
+                      haze:'雾霾', night:'夜色', overcast:'阴天',
+                      snow:'雪景', flower:'花朵' };
+
+let tvSel    = new Set();
+let tvBusy   = false;
+let tvDev    = null;
+let tvRotate = false;
+let tvFlip   = false;   // 倒转画面：false=右倒着看(90°)，true=左倒着看(270°)
+let tvCat    = 'all';
+
+/* 两种模式：store = 烧进手表（离线也能播，受 3.88MB 限制）
+ *           push  = 手机推送（A/B 双槽交替，张数不限，手机得一直开着） */
+let tvMode   = 'store';
+let pushOn   = false, pushBusy = false, pushIdx = 0, pushSlot = 0;
+let pushTimer = null, pushHost = '', pushQueue = [], pushLastPos = -1, pushLastAt = 0;
+let pushFail = 0;
+
+function b64ToBytes(b64){
+  const bin = atob(b64), n = bin.length, out = new Uint8Array(n);
+  for (let i = 0; i < n; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function tvMsg(kind, text){
+  const out = document.getElementById('otaMsg');
+  out.className = 'msg' + (kind ? ' ' + kind : '');
+  out.textContent = text;
+}
+
+function tvSelected(){ return (window.WP_INDEX || []).filter(w => tvSel.has(w.id)); }
+function tvSelBytes(){ return tvSelected().reduce((a, w) => a + w.bytes, 0); }
+
+function tvChipData(){
+  const map = {};
+  (window.WP_INDEX || []).forEach(w => { map[w.cat] = (map[w.cat] || 0) + 1; });
+  return Object.keys(WP_CAT_NAME).filter(c => map[c]).map(c => ({ id: c, n: map[c] }));
+}
+
+function tvRenderChips(){
+  const box = document.getElementById('tvChips');
+  const total = (window.WP_INDEX || []).length;
+  if (box) box.style.display = total ? '' : 'none';   /* App 版没带壁纸库：分类条直接隐藏 */
+  let html = '<div class="chip' + (tvCat === 'all' ? ' on' : '') + '" data-cat="all">全部 ' + total + '</div>';
+  tvChipData().forEach(c => {
+    html += '<div class="chip' + (tvCat === c.id ? ' on' : '') + '" data-cat="' + c.id + '">' +
+            WP_CAT_NAME[c.id] + ' ' + c.n + '</div>';
+  });
+  box.innerHTML = html;
+  Array.prototype.forEach.call(box.children, el => {
+    el.onclick = () => { tvCat = el.dataset.cat; tvRenderChips(); tvRenderGrid(); };
+  });
+}
+
+function tvRenderGrid(){
+  const grid = document.getElementById('tvGrid');
+  const all = window.WP_INDEX || [];
+  const list = tvCat === 'all' ? all : all.filter(w => w.cat === tvCat);
+  grid.innerHTML = '';
+  if (!list.length){
+    grid.innerHTML = '<div class="hint" style="grid-column:1/-1">这个版本没带网页壁纸库（wpindex.js）。</div>';
+    return;
+  }
+  list.forEach(w => {
+    const d = document.createElement('div');
+    d.className = 'wpcard';
+    d.dataset.id = w.id;
+    d.innerHTML = '<img src="' + w.thumb + '" alt="">' +
+                  '<div class="nm">' + w.name + '</div><div class="tick">✓</div>';
+    d.title = w.name + ' · ' + (w.bytes / 1048576).toFixed(2) + ' MB';
+    d.onclick = () => {
+      if (tvBusy) return;
+      if (tvSel.has(w.id)) tvSel.delete(w.id); else tvSel.add(w.id);
+      tvPaint();
+    };
+    grid.appendChild(d);
+  });
+  tvPaint();
+}
+
+function tvPaint(){
+  const grid = document.getElementById('tvGrid');
+  if (grid) Array.prototype.forEach.call(grid.children, d => {
+    if (d.dataset && d.dataset.id) d.classList.toggle('on', tvSel.has(d.dataset.id));
+  });
+
+  const n = tvSel.size;
+  const bytes = tvSelBytes();
+  const total = (tvDev && tvDev.total) || WP_TOTAL_FALLBACK;
+  const budget = total * 0.92;
+  const over = bytes > budget;
+
+  document.getElementById('tvTip').textContent = (n ? ('已选 ' + n + ' 张') : '点图选中，可多选');
+
+  const cap = document.getElementById('tvCap');
+  cap.style.width = Math.min(100, bytes / budget * 100) + '%';
+  cap.style.background = over ? '#dc2626' : (bytes > budget * 0.85 ? '#f59e0b' : '#2563eb');
+  document.getElementById('tvCapText').textContent =
+    (bytes / 1048576).toFixed(2) + ' MB' + (over ? '（超出，去掉几张）' : '');
+  document.getElementById('tvCapRight').textContent = '手表 ' + (total / 1048576).toFixed(2) + ' MB';
+
+  const btn = document.getElementById('btnTvFlash');
+  if (tvMode === 'push'){
+    const q = n || (window.WP_INDEX || []).length;
+    btn.textContent = pushOn ? '停止推送' : ('开始推送 · ' + q + ' 张');
+    btn.disabled = pushBusy;
+    return;
+  }
+  btn.textContent =
+    n === 0 ? '烧录到手表' :
+    n === 1 ? ('立即播放「' + tvSelected()[0].name + '」') :
+    (tvRotate ? ('烧录 ' + n + ' 张并轮播') : ('烧录 ' + n + ' 张（只播第一张）'));
+  btn.disabled = tvBusy || n === 0;
+}
+
+/* ---------- 自动轮播开关 ---------- */
+function tvPaintRotate(){
+  const sw = document.getElementById('tvRotSw');
+  const knob = document.getElementById('tvRotKnob');
+  const hint = document.getElementById('tvRotHint');
+  if (!sw) return;
+  sw.style.background = tvRotate ? '#2563eb' : '#cbd5e1';
+  knob.style.transform = tvRotate ? 'translateX(21px)' : 'none';
+  hint.textContent = tvRotate ? '开：播完一张自动换下一张' : '关：只播第一张（默认）';
+  hint.style.color = tvRotate ? '#2563eb' : '#94a3b8';
+  tvPaint();
+}
+
+async function tvSetRotate(on){
+  const host = (cfg.host || '').trim();
+  if (!host){ tvMsg('err', '还没识别到手表地址：确认手表已联网并上报过 ota_state'); return; }
+  const prev = tvRotate;
+  tvRotate = on;
+  tvPaintRotate();
+  try{
+    await tvPost(host, '?rotate=' + (on ? 1 : 0));
+    tvMsg('ok', on ? '✔ 已打开自动轮播：播完一张换下一张'
+                   : '✔ 已关闭自动轮播：只循环第一张');
+  }catch(e){
+    tvRotate = prev;
+    tvPaintRotate();
+    tvMsg('err', '切换失败：' + e.message);
+  }
+}
+document.getElementById('tvRotSw').onclick = () => { if (!tvBusy) tvSetRotate(!tvRotate); };
+
+/* ---------- 倒转画面开关 ---------- */
+function tvPaintFlip(){
+  const sw = document.getElementById('tvFlipSw');
+  const knob = document.getElementById('tvFlipKnob');
+  const hint = document.getElementById('tvFlipHint');
+  if (!sw) return;
+  sw.style.background = tvFlip ? '#2563eb' : '#cbd5e1';
+  knob.style.transform = tvFlip ? 'translateX(21px)' : 'none';
+  hint.textContent = tvFlip ? '开：左倒着看' : '关：右倒着看（默认）';
+  hint.style.color = tvFlip ? '#2563eb' : '#94a3b8';
+}
+
+async function tvSetFlip(on){
+  const host = (cfg.host || '').trim();
+  if (!host){ tvMsg('err', '还没识别到手表地址：确认手表已联网并上报过 ota_state'); return; }
+  const prev = tvFlip;
+  tvFlip = on;
+  tvPaintFlip();
+  try{
+    await tvPost(host, '?flip=' + (on ? 1 : 0));
+    tvMsg('ok', on ? '✔ 已倒转画面：现在把表往左边倒着看'
+                   : '✔ 已恢复：把表往右边倒着看');
+  }catch(e){
+    tvFlip = prev;
+    tvPaintFlip();
+    tvMsg('err', '切换失败：' + e.message);
+  }
+}
+document.getElementById('tvFlipSw').onclick = () => { if (!tvBusy) tvSetFlip(!tvFlip); };
+
+/* ================= 天气（经纬度 + 7 天预报） =================
+ * 协议见 web_up.c：
+ *   GET  /weather             → {"lat","lon","state","updated","days":[{date,code,tmax,tmin}]}
+ *   POST /weather?lat=&lon=   → 存 NVS 并立刻拉一次
+ *   POST /weather?refresh=1   → 只刷新
+ * 手表那边是 open-meteo（不需要 API Key），数据存 NVS，掉电保留。
+ */
+const WX_STATE_TXT = ['还没获取过', '正在获取…', '已更新', 'WiFi 没连上', '获取失败', '解析失败'];
+
+function wxText(c){
+  if (c === 0) return '晴';
+  if (c === 1) return '大部晴';
+  if (c === 2) return '多云';
+  if (c === 3) return '阴';
+  if (c === 45 || c === 48) return '雾';
+  if (c >= 51 && c <= 57) return '毛毛雨';
+  if (c >= 61 && c <= 67) return '雨';
+  if (c >= 71 && c <= 77) return '雪';
+  if (c >= 80 && c <= 82) return '阵雨';
+  if (c === 85 || c === 86) return '阵雪';
+  if (c >= 95) return '雷暴';
+  return '未知';
+}
+
+function wxMsgSet(kind, text){
+  const el = document.getElementById('wxMsg');
+  if (!el) return;
+  el.textContent = text;
+  el.style.color = kind === 'err' ? '#dc2626' : (kind === 'ok' ? '#10b981' : '#94a3b8');
+}
+
+/* 城市识别：先用在线反查（BigDataCloud，免 Key、允许跨域），失败就用本地城市表就近匹配。
+ * 认出来以后随经纬度一起 POST 给手表，手表只负责显示（它自己不联网查地名）。 */
+const WX_CITIES = [
+  ['七台河',45.77,131.02],['万宁',18.80,110.39],['三亚',18.25,109.51],['三明',26.27,117.64],['三沙',16.83,112.35],
+  ['三门峡',34.78,111.19],['上海',31.23,121.47],['上饶',28.44,117.97],['东方',19.10,108.65],['东莞',23.05,113.75],
+  ['东营',37.43,118.66],['中卫',37.51,105.19],['中国台中',24.15,120.67],['中国台北',25.03,121.57],['中国台南',22.99,120.21],
+  ['中国澳门',22.20,113.54],['中国香港',22.32,114.17],['中国高雄',22.62,120.30],['中山',22.52,113.38],
+  ['临夏回族自治州',35.60,103.21],['临汾',36.08,111.52],['临沂',35.07,118.33],['临沧',23.89,100.09],['临高县',19.91,109.69],
+  ['丹东',40.12,124.38],['丽水',28.45,119.92],['丽江',26.87,100.23],['乌兰察布',41.03,113.11],['乌海',39.67,106.83],
+  ['乌鲁木齐',43.79,87.62],['乐东黎族自治县',18.75,109.18],['乐山',29.58,103.76],['九江',29.71,115.99],['云浮',22.93,112.04],
+  ['五家渠',44.17,87.53],['五指山',18.78,109.52],['亳州',33.87,115.78],['仙桃',30.36,113.45],['伊春',47.72,128.90],
+  ['伊犁哈萨克自治州',43.92,81.32],['佛山',23.03,113.12],['佳木斯',46.81,130.36],['保亭黎族苗族自治县',18.64,109.70],
+  ['保定',38.87,115.48],['保山',25.11,99.17],['信阳',32.12,114.08],['儋州',19.52,109.58],['克孜勒苏柯尔克孜自治州',39.71,76.17],
+  ['克拉玛依',45.60,84.87],['六安',31.75,116.51],['六盘水',26.58,104.85],['兰州',36.06,103.82],['兴安',46.08,122.07],
+  ['内江',29.59,105.07],['凉山彝族自治州',27.89,102.26],['包头',40.66,109.84],['北京',39.90,116.41],['北屯',47.35,87.82],
+  ['北海',21.47,109.12],['十堰',32.65,110.79],['南京',32.04,118.77],['南充',30.80,106.08],['南宁',22.82,108.32],
+  ['南平',26.64,118.18],['南昌',28.68,115.89],['南通',32.02,120.86],['南阳',33.00,112.54],['博尔塔拉蒙古自治州',44.90,82.07],
+  ['厦门',24.49,118.11],['双河',44.84,82.35],['双鸭山',46.64,131.16],['可克达拉',43.68,80.64],['台州',28.66,121.43],
+  ['合肥',31.86,117.28],['吉安',27.11,114.99],['吉林',43.84,126.55],['吐鲁番',42.95,89.18],['吕梁',37.52,111.13],
+  ['吴忠',37.99,106.20],['周口',33.62,114.65],['呼伦贝尔',49.22,119.76],['呼和浩特',40.82,111.67],['和田',37.11,79.93],
+  ['咸宁',29.83,114.33],['咸阳',34.33,108.71],['哈密',42.83,93.51],['哈尔滨',45.76,126.64],['唐山',39.64,118.18],
+  ['商丘',34.44,115.65],['商洛',33.87,109.94],['喀什',39.47,75.99],['嘉兴',30.76,120.75],['嘉峪关',39.79,98.28],
+  ['四平',43.17,124.37],['固原',36.00,106.29],['图木舒克',39.87,79.08],['塔城',46.75,82.99],['大兴安岭',52.34,124.71],
+  ['大同',40.09,113.30],['大庆',46.59,125.11],['大理白族自治州',25.59,100.23],['大连',38.91,121.62],['天水',34.58,105.72],
+  ['天津',39.13,117.19],['天门',30.65,113.17],['太原',37.86,112.55],['威海',37.51,122.12],['娄底',27.73,112.01],
+  ['孝感',30.93,113.93],['宁德',26.66,119.53],['宁波',29.87,121.55],['安庆',30.51,117.04],['安康',32.69,109.03],
+  ['安阳',36.10,114.35],['安顺',26.25,105.93],['定安县',19.68,110.35],['定西',35.58,104.63],['宜宾',28.76,104.63],
+  ['宜昌',30.70,111.29],['宜春',27.80,114.39],['宝鸡',34.37,107.14],['宣城',30.95,118.76],['宿州',33.63,116.98],
+  ['宿迁',33.96,118.28],['屯昌县',19.36,110.10],['山南',29.24,91.77],['岳阳',29.37,113.13],['崇左',22.40,107.35],
+  ['巴中',31.86,106.75],['巴彦淖尔',40.76,107.42],['巴音郭楞蒙古自治州',41.77,86.15],['常州',31.77,119.95],['常德',29.04,111.69],
+  ['平凉',35.54,106.68],['平顶山',33.74,113.31],['广元',32.43,105.83],['广安',30.46,106.63],['广州',23.13,113.28],
+  ['庆阳',35.73,107.64],['廊坊',39.52,116.70],['延安',36.60,109.49],['延边朝鲜族自治州',42.90,129.51],['开封',34.80,114.34],
+  ['张家口',40.81,114.88],['张家界',29.13,110.48],['张掖',38.93,100.46],['徐州',34.26,117.18],
+  ['德宏傣族景颇族自治州',24.44,98.58],['德州',37.45,116.31],['德阳',31.13,104.40],['忻州',38.42,112.73],['怀化',27.55,109.98],
+  ['怒江傈僳族自治州',25.85,98.85],['恩施土家族苗族自治州',30.28,109.49],['惠州',23.08,114.41],['成都',30.66,104.07],
+  ['扬州',32.39,119.42],['承德',40.98,117.94],['抚州',27.98,116.36],['抚顺',41.88,123.92],['拉萨',29.66,91.13],
+  ['揭阳',23.54,116.36],['攀枝花',26.58,101.72],['文山壮族苗族自治州',23.37,104.24],['文昌',19.61,110.75],['新乡',35.30,113.88],
+  ['新余',27.81,114.93],['无锡',31.57,120.30],['日喀则',29.27,88.89],['日照',35.43,119.46],['昆明',25.04,102.71],
+  ['昆玉',37.21,79.29],['昌吉回族自治州',44.01,87.30],['昌江黎族自治县',19.26,109.05],['昌都',31.14,97.18],['昭通',27.34,103.72],
+  ['晋中',37.70,112.74],['晋城',35.50,112.85],['普洱',22.78,100.97],['景德镇',29.29,117.21],['曲靖',25.50,103.80],
+  ['朔州',39.33,112.43],['朝阳',41.58,120.45],['本溪',41.30,123.77],['来宾',23.73,109.23],['杭州',30.29,120.15],
+  ['松原',45.12,124.82],['林芝',29.65,94.36],['果洛藏族自治州',34.47,100.24],['枣庄',34.86,117.56],['柳州',24.31,109.41],
+  ['株洲',27.84,113.15],['桂林',25.27,110.30],['梅州',24.30,116.12],['梧州',23.47,111.30],['楚雄彝族自治州',25.04,101.55],
+  ['榆林',38.29,109.74],['武威',37.93,102.63],['武汉',30.58,114.30],['毕节',27.30,105.29],['永州',26.43,111.61],
+  ['汉中',33.08,107.03],['汕头',23.37,116.71],['汕尾',22.77,115.36],['江门',22.59,113.09],['池州',30.66,117.49],
+  ['沈阳',41.80,123.43],['沧州',38.31,116.86],['河池',24.70,108.06],['河源',23.75,114.70],['泉州',24.91,118.59],
+  ['泰安',36.19,117.13],['泰州',32.48,119.92],['泸州',28.89,105.44],['洛阳',34.66,112.43],['济南',36.68,117.00],
+  ['济宁',35.42,116.59],['济源',35.09,112.59],['海东',36.50,102.10],['海北藏族自治州',36.96,100.90],
+  ['海南藏族自治州',36.28,100.62],['海口',20.03,110.33],['海西蒙古族藏族自治州',37.37,97.37],['淄博',36.81,118.05],
+  ['淮北',33.97,116.79],['淮南',32.65,117.02],['淮安',33.60,119.02],['深圳',22.55,114.09],['清远',23.69,113.05],
+  ['温州',28.00,120.67],['渭南',34.50,109.50],['湖州',30.87,120.10],['湘潭',27.83,112.94],['湘西土家族苗族自治州',28.31,109.74],
+  ['湛江',21.27,110.36],['滁州',32.30,118.32],['滨州',37.38,118.02],['漯河',33.58,114.03],['漳州',24.51,117.66],
+  ['潍坊',36.71,119.11],['潜江',30.42,112.90],['潮州',23.66,116.63],['澄迈县',19.74,110.01],['濮阳',35.77,115.04],
+  ['烟台',37.54,121.39],['焦作',35.24,113.24],['牡丹江',44.58,129.62],['玉林',22.63,110.15],['玉树藏族自治州',33.00,97.01],
+  ['玉溪',24.35,102.54],['珠海',22.22,113.55],['琼中黎族苗族自治县',19.04,109.84],['琼海',19.25,110.47],
+  ['甘南藏族自治州',34.99,102.91],['甘孜藏族自治州',30.05,101.96],['白城',45.62,122.84],['白山',41.94,126.43],
+  ['白沙黎族自治县',19.22,109.45],['白银',36.55,104.17],['百色',23.90,106.62],['益阳',28.57,112.36],['盐城',33.38,120.14],
+  ['盘锦',41.12,122.07],['眉山',30.05,103.83],['石嘴山',39.01,106.38],['石家庄',38.05,114.50],['石河子',44.31,86.04],
+  ['神农架林区',31.74,110.67],['福州',26.08,119.31],['秦皇岛',39.94,119.59],['红河哈尼族彝族自治州',23.37,103.38],
+  ['绍兴',30.00,120.58],['绥化',46.64,126.99],['绵阳',31.46,104.74],['聊城',36.46,115.98],['肇庆',23.05,112.47],
+  ['胡杨河',44.69,84.83],['自贡',29.35,104.77],['舟山',30.02,122.11],['芜湖',31.33,118.38],['苏州',31.30,120.62],
+  ['茂名',21.66,110.92],['荆州',30.33,112.24],['荆门',31.04,112.20],['莆田',25.43,119.01],['菏泽',35.25,115.47],
+  ['萍乡',27.62,113.85],['营口',40.67,122.24],['葫芦岛',40.76,120.86],['蚌埠',32.94,117.36],['衡水',37.74,115.67],
+  ['衡阳',26.90,112.61],['衢州',28.94,118.87],['襄阳',32.04,112.14],['西双版纳傣族自治州',22.00,100.80],['西宁',36.62,101.78],
+  ['西安',34.26,108.95],['许昌',34.02,113.83],['贵港',23.09,109.60],['贵阳',26.58,106.71],['贺州',24.41,111.55],
+  ['资阳',30.12,104.64],['赣州',25.85,114.94],['赤峰',42.28,118.96],['辽源',42.90,125.15],['辽阳',41.27,123.18],
+  ['达州',31.21,107.50],['运城',35.02,111.00],['连云港',34.60,119.18],['迪庆藏族自治州',27.83,99.71],['通化',41.72,125.94],
+  ['通辽',43.62,122.26],['遂宁',30.51,105.57],['遵义',27.71,106.94],['邢台',37.07,114.51],['那曲',31.48,92.06],
+  ['邯郸',36.61,114.49],['邵阳',27.24,111.47],['郑州',34.76,113.67],['郴州',25.79,113.03],['鄂尔多斯',39.82,109.99],
+  ['鄂州',30.40,114.89],['酒泉',39.74,98.51],['重庆',29.53,106.50],['金华',29.09,119.65],['金昌',38.51,102.19],
+  ['钦州',21.97,108.62],['铁岭',42.29,123.84],['铁门关',41.83,85.50],['铜仁',27.72,109.19],['铜川',34.92,108.98],
+  ['铜陵',30.93,117.82],['银川',38.47,106.28],['锡林郭勒',43.94,116.09],['锦州',41.12,121.14],['镇江',32.20,119.45],
+  ['长春',43.89,125.32],['长沙',28.19,112.98],['长治',36.19,113.11],['阜新',42.01,121.65],['阜阳',32.90,115.82],
+  ['防城港',21.61,108.35],['阳江',21.86,111.98],['阳泉',37.86,113.58],['阿克苏',41.17,80.27],['阿勒泰',47.85,88.14],
+  ['阿坝藏族羌族自治州',31.90,102.22],['阿拉善',38.84,105.71],['阿拉尔',40.54,81.29],['阿里',32.50,80.11],['陇南',33.39,104.93],
+  ['陵水黎族自治县',18.51,110.04],['随州',31.72,113.37],['雅安',29.99,103.00],['青岛',36.08,120.36],['鞍山',41.11,123.00],
+  ['韶关',24.80,113.59],['马鞍山',31.69,118.51],['驻马店',32.98,114.02],['鸡西',45.30,130.98],['鹤壁',35.75,114.30],
+  ['鹤岗',47.33,130.28],['鹰潭',28.24,117.03],['黄冈',30.45,114.88],['黄南藏族自治州',35.52,102.02],['黄山',29.71,118.32],
+  ['黄石',30.22,115.08],['黑河',50.25,127.50],['黔东南苗族侗族自治州',26.58,107.98],['黔南布依族苗族自治州',26.26,107.52],
+  ['黔西南布依族苗族自治州',25.09,104.90],['齐齐哈尔',47.34,123.96],['龙岩',25.09,117.03],
+];
+
+function wxNearestCity(lat, lon){
+  let best = '', bestD = 1e18;
+  const k = Math.cos(lat * Math.PI / 180);
+  WX_CITIES.forEach(c => {
+    const dy = c[1] - lat, dx = (c[2] - lon) * k;
+    const d = dy * dy + dx * dx;
+    if (d < bestD){ bestD = d; best = c[0]; }
+  });
+  return best;
+}
+
+/* 接口偶尔给「上海市」「香港特别行政区」这种全称，统一成短名 */
+function wxCityName(raw){
+  let s = String(raw || '').trim().replace(/市$/, '');
+  if (!s) return '';
+  if (s.indexOf('香港') === 0) return '中国香港';
+  if (s.indexOf('澳门') === 0) return '中国澳门';
+  if (['台北','新北','桃园','台中','台南','高雄','基隆','新竹'].indexOf(s) >= 0) return '中国' + s;
+  return s;
+}
+
+async function wxCityByGeo(lat, lon){
+  /* 4 秒超时：反查服务慢了就直接用本地表，别让「保存并获取」一直转圈 */
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 4000);
+  try{
+    const url = 'https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=' + lat +
+                '&longitude=' + lon + '&localityLanguage=zh';
+    const r = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+    if (r.ok){
+      const j = await r.json();
+      const name = wxCityName(j.city || j.locality || j.principalSubdivision);
+      if (name) return name;
+    }
+  }catch(e){ /* 断网/超时/被墙：走本地表 */ }
+  finally{ clearTimeout(timer); }
+  return wxNearestCity(lat, lon);
+}
+
+function wxRenderDays(days){
+  const box = document.getElementById('wxDays');
+  if (!box) return;
+  if (!days || !days.length){
+    box.innerHTML = '<div class="hint">手表里还没有天气数据，点「刷新」让它拉一次</div>';
+    return;
+  }
+  let html = '<div style="display:flex;font-size:11px;color:#94a3b8;padding:0 4px 6px">' +
+             '<span style="flex:1">日期</span>' +
+             '<span style="width:64px;text-align:center">天气</span>' +
+             '<span style="width:84px;text-align:right">最高 / 最低</span></div>';
+  days.forEach(d => {
+    html += '<div style="display:flex;align-items:center;padding:8px 4px;border-top:1px solid var(--line);font-size:13px">' +
+            '<span style="flex:1;color:#334155">' + d.date + '</span>' +
+            '<span style="width:64px;text-align:center;color:#64748b">' + wxText(d.code) + '</span>' +
+            '<span style="width:84px;text-align:right">' +
+              '<b style="color:#ef4444">' + Math.round(d.tmax) + '°</b>' +
+              '<span style="color:#cbd5e1"> / </span>' +
+              '<b style="color:#2563eb">' + Math.round(d.tmin) + '°</b>' +
+            '</span></div>';
+  });
+  box.innerHTML = html;
+}
+
+function wxShowPos(city, lat, lon){
+  const t = Number(lat).toFixed(2) + ', ' + Number(lon).toFixed(2);
+  document.getElementById('wxPos').textContent = city ? (city + '  ' + t) : t;
+}
+
+async function wxLoad(){
+  const host = (cfg.host || '').trim();
+  if (!host){
+    wxMsgSet('err', '还没识别到手表地址：确认手表已联网并上报过 ota_state');
+    return;
+  }
+  try{
+    const r = await fetch('http://' + host + '/weather', { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+
+    let city = j.city || '';
+    /* 手表里还没有城市（老固件存的数据 / 刚清过 NVS）：按坐标反查一次，顺手补存进去 */
+    if (!city && isFinite(j.lat) && isFinite(j.lon)){
+      city = await wxCityByGeo(j.lat, j.lon);
+      if (city){
+        try{
+          await fetch('http://' + host + '/weather?city=' + encodeURIComponent(city), { method: 'POST' });
+        }catch(_){ }
+      }
+    }
+    wxShowPos(city, j.lat, j.lon);
+
+    /* 地点框回填城市名；用户正在输入时别覆盖 */
+    const place = document.getElementById('wxPlace');
+    if (place && document.activeElement !== place && city)
+      place.value = city;
+
+    wxRenderDays(j.days || []);
+    wxMsgSet(WeatherStateKind(j.state), '状态：' + (WX_STATE_TXT[j.state] || '未知'));
+  }catch(e){
+    wxMsgSet('err', '读不到天气（' + e.message + '）— 固件要先烧这一版');
+  }
+}
+
+function WeatherStateKind(st){ return (st === 1) ? '' : (st === 2 ? 'ok' : 'err'); }
+
+/* 地名 → 坐标：open-meteo 地理编码（免 Key、允许跨域、language=zh 返回中文名，按人口排序）。
+ * 断网/查不到就用内置城市表按名字匹配。 */
+/* 自治州全名太长，去掉民族名保留地名（湘西土家族苗族自治州 → 湘西） */
+const WX_ETHNIC = [
+  '蒙古','回','藏','维吾尔','苗','彝','壮','布依','朝鲜','满','侗','瑶','白','土家',
+  '哈尼','哈萨克','傣','黎','傈僳','佤','畲','高山','拉祜','水','东乡','纳西','景颇',
+  '柯尔克孜','土','达斡尔','仫佬','羌','布朗','撒拉','毛南','仡佬','锡伯','阿昌','普米',
+  '塔吉克','怒','乌孜别克','俄罗斯','鄂温克','德昂','保安','裕固','京','塔塔尔','独龙',
+  '鄂伦春','赫哲','门巴','珞巴','基诺'
+];
+
+function wxShortName(name){
+  let s = String(name || '').trim().replace(/\s+/g, '');
+  s = s.replace(/特别行政区$/, '').replace(/市$/, '').replace(/地区$/, '').replace(/盟$/, '');
+  if (s.endsWith('自治州')){
+    s = s.slice(0, -3);          /* 去掉“自治州” */
+    let changed = true;
+    while (changed){
+      changed = false;
+      for (const e of WX_ETHNIC){
+        if (s.endsWith(e + '族')){ s = s.slice(0, -(e.length + 1)); changed = true; break; }
+        if (s.endsWith(e)){ s = s.slice(0, -e.length); changed = true; break; }
+      }
+    }
+  }
+  return s;
+}
+
+function wxNormPlace(q){
+  return wxShortName(q).replace(/^中国/, '');
+}
+
+/* 内置表精确匹配：只认归一化后的完整名字，避免「衡阳」误配到同名短名 */
+function wxCityByName(q){
+  const s = wxNormPlace(q);
+  if (!s) return null;
+  const hit = WX_CITIES.find(c => wxNormPlace(c[0]) === s);
+  return hit ? { name: wxShortName(hit[0]), lat: hit[1], lon: hit[2], admin: '内置城市表' } : null;
+}
+
+/* 在线结果打分：优先中国、优先人口多的地级市/行政中心，
+ * 而不是 open-meteo 经常先返回的同名小村庄（如「衡阳」福建那个村）。 */
+function wxScorePlace(g){
+  let score = 0;
+  if (g.country === '中国') score += 1000;
+  score += Math.min(Number(g.population) || 0, 3000000) / 1000;
+  const fc = String(g.feature_code || '');
+  if (fc === 'PPLC') score += 900;
+  else if (/^PPLA/.test(fc)) score += 600;
+  else if (fc === 'PPL') score += 80;
+  if (g.admin1) score += 60;
+  return score;
+}
+
+async function wxSearchOpenMeteo(q){
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 4500);
+  try{
+    const url = 'https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(q) +
+                '&count=10&language=zh&format=json';
+    const r = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+    if (r.ok){
+      const j = await r.json();
+      return j.results || [];
+    }
+  }catch(e){ /* 断网/超时 */ }
+  finally{ clearTimeout(timer); }
+  return [];
+}
+
+async function wxGeocode(q){
+  const raw = String(q || '').trim();
+  if (!raw) return null;
+
+  /* 1) 内置城市表精确匹配：坐标可靠，不受在线服务抽风影响。
+   *    这样「衡阳」「衡阳市」都会稳定命中湖南衡阳。 */
+  const local = wxCityByName(raw);
+  if (local) return local;
+
+  /* 2) 在线地理编码：同时查「原名」和「原名+市」。
+   *    open-meteo 对不带「市」的中文城市名经常先返回同名村庄，
+   *    例：衡阳 → 福建 25.22,117.93；衡阳市 → 湖南 26.89,112.62。
+   *    两组结果按人口/行政级别打分，取最像地级市的那个。 */
+  const queries = [raw];
+  if (/^[\u4e00-\u9fff]+$/.test(raw) && !/(市|县|区|旗|盟|州|地区)$/.test(raw))
+    queries.push(raw + '市');
+
+  const lists = await Promise.all(queries.map(wxSearchOpenMeteo));
+  let best = null, bestScore = -1;
+  lists.forEach(list => list.forEach(g => {
+    const score = wxScorePlace(g);
+    if (score > bestScore){ bestScore = score; best = g; }
+  }));
+
+  if (best){
+    return {
+      name: wxCityName(best.name),
+      lat: best.latitude,
+      lon: best.longitude,
+      admin: [best.admin1, best.country].filter(Boolean).join(' · ')
+    };
+  }
+
+  /* 3) 在线失败：再按内置表做一次模糊匹配（例如输入「湖南衡阳」） */
+  const loose = wxNormPlace(raw);
+  const hit = WX_CITIES.find(c => {
+    const key = wxNormPlace(c[0]);
+    return key.indexOf(loose) >= 0 || loose.indexOf(key) >= 0;
+  });
+  return hit ? { name: wxShortName(hit[0]), lat: hit[1], lon: hit[2], admin: '内置城市表' } : null;
+}
+
+async function wxSave(){
+  const host = (cfg.host || '').trim();
+  if (!host){ wxMsgSet('err', '还没识别到手表地址：确认手表已联网并上报过 ota_state'); return; }
+
+  const place = document.getElementById('wxPlace');
+  const q = (place.value || '').trim();
+  if (!q){ wxMsgSet('err', '先填个地点，例如「上海」或「杭州」'); return; }
+
+  wxMsgSet('', '正在查「' + q + '」…');
+  const loc = await wxGeocode(q);
+  if (!loc){
+    wxMsgSet('err', '没找到「' + q + '」，试试加「市」写全名（例如「衡阳市」「杭州市」）');
+    return;
+  }
+
+  wxMsgSet('', '正在保存并获取…');
+  try{
+    const url = 'http://' + host + '/weather?lat=' + loc.lat + '&lon=' + loc.lon +
+                '&city=' + encodeURIComponent(loc.name);
+    const r = await fetch(url, { method: 'POST' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+
+    place.value = loc.name;
+    wxShowPos(loc.name, loc.lat, loc.lon);
+    wxMsgSet('ok', '✔ 已保存：' + loc.name + (loc.admin ? '（' + loc.admin + '）' : '') +
+                   '，手表正在获取天气…');
+    setTimeout(wxLoad, 1500);
+    setTimeout(wxLoad, 5000);
+  }catch(e){
+    wxMsgSet('err', '保存失败：' + e.message);
+  }
+}
+
+async function wxRefresh(){
+  const host = (cfg.host || '').trim();
+  if (!host){ wxMsgSet('err', '还没识别到手表地址：确认手表已联网并上报过 ota_state'); return; }
+
+  wxMsgSet('', '正在通知手表刷新…');
+  try{
+    const r = await fetch('http://' + host + '/weather?refresh=1', { method: 'POST' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    wxMsgSet('ok', '已通知手表，1~3 秒后自动读回…');
+    setTimeout(wxLoad, 1500);
+    setTimeout(wxLoad, 5000);
+  }catch(e){
+    wxMsgSet('err', '刷新失败：' + e.message);
+  }
+}
+
+document.getElementById('btnWxSave').onclick = wxSave;
+document.getElementById('btnWxRefresh').onclick = wxRefresh;
+
+/* ---------- 读手表清单 ---------- */
+async function tvRefreshDev(){
+  const el = document.getElementById('tvDev');
+  if (!el) return;
+  const host = (cfg.host || '').trim();
+  if (!host){ el.textContent = '手表地址还没取到（等它上报一次 ota_state，或去连接设置里手填 IP）'; return; }
+  try{
+    const r = await fetch('http://' + host + '/tv/list', { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    tvDev = await r.json();
+    tvRotate = !!tvDev.rotate;
+    tvPaintRotate();
+    /* 倒转画面以手表 NVS 里的值为准：刷新网页/换手机后开关状态不会和手表对不上 */
+    tvFlip = !!tvDev.flip;
+    tvPaintFlip();
+    const files = tvDev.files || [];
+    const mb = x => (x / 1048576).toFixed(2);
+    el.innerHTML = '手表里 <b>' + files.length + ' 段</b> · ' + mb(tvDev.used) + ' / ' +
+                   mb(tvDev.total) + ' MB';
+    el.style.color = '#7b889b';
+  }catch(e){
+    tvDev = null;
+    el.textContent = '读不到手表清单（' + e.message + '）— 固件要先烧这一版';
+    el.style.color = '#dc2626';
+    tvPaint();
+  }
+}
+
+/* ---------- 按张懒加载 ----------
+ * 每张壁纸一个 wpdata/<id>.js（0.2~1.6MB）。用到才注入，转成字节后立刻释放：
+ * 手机端内存峰值只有一张，跑一整天推送也不会越吃越多。 */
+function wpLoadItem(id){
+  if (window.WP_DATA && window.WP_DATA[id]) return Promise.resolve(window.WP_DATA[id]);
+
+  /* 先找 wpdata/<id>.js；找不到再试同目录的 <id>.js。
+   * 后者是给手机 App 用的：iApp 之类的打包工具导入资源时经常把子目录摊平，
+   * 只留文件名，所以两种目录结构都兼容。 */
+  return new Promise((res, rej) => {
+    const load = (src, onFail) => {
+      const sc = document.createElement('script');
+      sc.src = src;
+      sc.onload = () => {
+        const v = window.WP_DATA && window.WP_DATA[id];
+        sc.remove();
+        v ? res(v) : onFail();
+      };
+      sc.onerror = () => { sc.remove(); onFail(); };
+      document.head.appendChild(sc);
+    };
+
+    load('../../wpdata/' + id + '.js', () => {
+      load(id + '.js', () => rej(new Error('读不到 ' + id + '.js（wpdata/ 或同目录都没有）')));
+    });
+  });
+}
+
+function wpDrop(id){
+  try{ delete window.WP_DATA[id]; }catch(_){ }
+}
+
+function tvPost(host, query, bytes, onprog){
+  return new Promise((res, rej) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', 'http://' + host + '/tv' + query);
+    x.setRequestHeader('Content-Type', 'application/octet-stream');
+    x.timeout = 180000;
+    if (bytes && x.upload) x.upload.onprogress = e => {
+      if (e.lengthComputable && onprog) onprog(e.loaded);
+    };
+    x.onload = () => (x.status >= 200 && x.status < 300)
+      ? res(x.responseText)
+      : rej(new Error('HTTP ' + x.status + ' ' + (x.responseText || '')));
+    x.onerror = () => rej(new Error('连不上 http://' + host + '（确认同一个 WiFi）'));
+    x.ontimeout = () => rej(new Error('写入超时'));
+    x.send(bytes || null);
+  });
+}
+
+const tvWait = ms => new Promise(r => setTimeout(r, ms));
+
+/* 烧录时自动重试：WiFi 短暂抖动/手表忙时，同一条请求重发即可。
+ * 写 slot 是覆盖同名文件，重试不会产生重复文件。 */
+async function tvPostRetry(host, query, bytes, onprog, tries){
+  tries = tries || 3;
+  let lastErr;
+  for (let i = 0; i < tries; i++){
+    try{ return await tvPost(host, query, bytes, onprog); }
+    catch(e){
+      lastErr = e;
+      if (i + 1 < tries){
+        tvMsg('', '网络波动，正在重试（' + (i + 1) + '/' + (tries - 1) + '）…');
+        await tvWait(1500 * (i + 1));
+      }
+    }
+  }
+  throw lastErr;
+}
+
+/* ---------- 一键烧录 ---------- */
+async function tvFlash(){
+  const host = (cfg.host || '').trim();
+  if (tvBusy) return;
+  if (!host){ tvMsg('err', '还没识别到手表地址：确认手表已联网并上报过 ota_state'); return; }
+
+  const list = tvSelected();
+  if (!list.length) return;
+
+  const totalBytes = list.reduce((a, w) => a + w.bytes, 0);
+  const budget = ((tvDev && tvDev.total) || WP_TOTAL_FALLBACK) * 0.92;
+  if (totalBytes > budget){
+    tvMsg('err', '选太多了：' + (totalBytes / 1048576).toFixed(2) + ' MB，手表大约只放得下 ' +
+        (budget / 1048576).toFixed(2) + ' MB，去掉几张再试');
+    return;
+  }
+
+  const bar = document.getElementById('tvBar');
+  const tip = document.getElementById('tvTip');
+  tvBusy = true;
+  tvPaint();
+  bar.style.width = '0%';
+  let stage = '准备';
+
+  try{
+    stage = '清空手表';
+    tip.textContent = '清空手表…';
+    tvMsg('', '清空手表里原来的壁纸…');
+    await tvPostRetry(host, '?clear=1');
+
+    /* 清空后按真实剩余空间再卡一次：避免写到最后一两张时 Flash 才满，
+     * 手机端只看到“连不上”（其实手表是 507/空间不够） */
+    stage = '检查剩余空间';
+    await tvRefreshDev();
+    const capTotal = (tvDev && tvDev.total) || WP_TOTAL_FALLBACK;
+    const capUsed  = (tvDev && tvDev.used) || 0;
+    const capFree  = Math.max(0, capTotal - capUsed);
+    const realBudget = capFree * 0.92;
+    if (totalBytes > realBudget){
+      throw new Error('清空后手表剩余 ' + (capFree / 1048576).toFixed(2) +
+        ' MB，实际只放得下约 ' + (realBudget / 1048576).toFixed(2) +
+        ' MB，选的是 ' + (totalBytes / 1048576).toFixed(2) + ' MB，请少选几张');
+    }
+
+    let done = 0;
+    for (let i = 0; i < list.length; i++){
+      const w = list[i];
+      stage = '写入第 ' + (i + 1) + '/' + list.length + ' 张「' + w.name + '」';
+      tip.textContent = '烧录 ' + (i + 1) + '/' + list.length + '：' + w.name;
+      tvMsg('', '写入「' + w.name + '」 ' + (w.bytes / 1048576).toFixed(2) + ' MB …');
+      const b64 = await wpLoadItem(w.id);
+      const bytes = b64ToBytes(b64);
+      wpDrop(w.id);                     /* 立刻释放，别在内存里囤 */
+      const slot = String(i + 1).padStart(2, '0');
+      await tvPostRetry(host, '?slot=' + slot + '&hold=1', bytes, loaded => {
+        bar.style.width = Math.min(100, Math.round((done + loaded) / totalBytes * 100)) + '%';
+      });
+      done += w.bytes;
+    }
+
+    /* commit 只负责“恢复播放”。文件已经全部写进去了，
+     * 这一步网络失败不能算整次烧录失败——重新进一次小电视也会自动扫列表播放。 */
+    stage = '恢复播放';
+    tip.textContent = '开始播放…';
+    let commitOk = true;
+    try{ await tvPostRetry(host, '?commit=1', null, null, 4); }
+    catch(e){ commitOk = false; }
+
+    bar.style.width = '100%';
+    if (commitOk){
+      tvMsg('ok', '✔ 已烧录 ' + list.length + ' 张，' +
+          (tvRotate ? '手表会一张接一张循环播' : '手表循环播第一张'));
+    }else{
+      tvMsg('', '✔ 壁纸已全部写入（' + list.length + ' 张）；最后“开始播放”没送到，' +
+          '重新进一次小电视就会自动播放');
+    }
+    await tvRefreshDev();
+  }catch(e){
+    try{ await tvPost(host, '?commit=1'); }catch(_){ }
+    tvMsg('err', '烧录失败（' + stage + '）：' + e.message +
+        '（已写入的部分仍在手表里，点「读手表」看看）');
+    bar.style.width = '0%';
+  }finally{
+    tvBusy = false;
+    tvPaint();
+  }
+}
+
+/* ---------- 模式切换 ---------- */
+function tvSetMode(m){
+  if (pushOn || tvBusy) return;
+  tvMode = m;
+  Array.prototype.forEach.call(document.querySelectorAll('#tvMode button'), b => {
+    b.classList.toggle('on', b.dataset.mode === m);
+  });
+  document.getElementById('tvCapWrap').style.display = (m === 'push') ? 'none' : '';
+  document.getElementById('tvPushBox').style.display = (m === 'push') ? '' : 'none';
+  tvPaint();
+}
+Array.prototype.forEach.call(document.querySelectorAll('#tvMode button'), b => {
+  b.onclick = () => tvSetMode(b.dataset.mode);
+});
+
+/* ---------- 手机推送（A/B 双槽交替，张数不限） ---------- */
+async function pushOne(host){
+  if (!pushOn || pushBusy) return;
+  const w = pushQueue[pushIdx % pushQueue.length];
+  pushBusy = true;
+  try{
+    const b64 = await wpLoadItem(w.id);
+    const bytes = b64ToBytes(b64);
+    wpDrop(w.id);
+    tvMsg('', '推送「' + w.name + '」 ' + (w.bytes / 1048576).toFixed(2) + ' MB …');
+    /* 上传也带重试：播放器解码/刷屏时会跟 HTTP 抢 CPU，偶尔一次连接抖动不该让整条推送停掉 */
+    await tvPostRetry(host, '?live=' + pushSlot, bytes, null, 3);
+    pushSlot ^= 1;
+    pushIdx++;
+    pushLastAt = Date.now();
+    pushLastPos = -1;          /* 重新基准化：下一拍只记录位置，不会立刻又推 */
+    pushFail = 0;
+    document.getElementById('tvPushNow').textContent = '已推入「' + w.name + '」';
+    const pc = document.getElementById('tvPushCnt');
+    if (pc) pc.textContent = '第 ' + pushIdx + ' 段 · ' + pushQueue.length + ' 张';
+  }catch(e){
+    pushStop();
+    tvMsg('err', '推送中断：' + e.message);
+  }finally{
+    pushBusy = false;
+  }
+}
+
+/* 每 400ms 看一次手表播到第几帧：pos 从大跳到 0 = 新一段开始 = 该补下一张了 */
+async function pushTick(){
+  if (!pushOn || pushBusy) return;
+  try{
+    const r = await fetch('http://' + pushHost + '/tv/list?brief=1', { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const st = await r.json();
+    pushFail = 0;
+    const pos = st.pos | 0, frames = st.frames | 0;
+
+    if (frames === 0){
+      /* 手表没在小电视里（或正在切槽、还没打开新文件）：10 秒补一张，进去就有内容 */
+      if (Date.now() - pushLastAt > 10000) await pushOne(pushHost);
+      return;
+    }
+    /* pos 回跳 = 新一段开始。要求「回跳明显」才推，避免切槽瞬间的抖动误触发 */
+    if (pushLastPos >= 0 && pos + 8 < pushLastPos) await pushOne(pushHost);
+    pushLastPos = pos;
+  }catch(e){
+    /* 偶发丢包/超时不处理；连续 12 次（约 5 秒）连不上才判定真断线 */
+    if (++pushFail >= 12){
+      pushStop();
+      tvMsg('err', '和手表断开了：' + e.message);
+    }
+  }
+}
+
+async function pushStart(){
+  const host = (cfg.host || '').trim();
+  if (!host){ tvMsg('err', '还没识别到手表地址：确认手表已联网并上报过 ota_state'); return; }
+  const sel = tvSelected();
+  pushQueue = sel.length ? sel : (window.WP_INDEX || []).slice();
+  if (!pushQueue.length) return;
+
+  pushHost = host;
+  pushOn = true; pushBusy = false; pushIdx = 0; pushSlot = 0;
+  pushLastPos = -1; pushLastAt = 0; pushFail = 0;
+  document.getElementById('tvPushNow').textContent = '准备推送…';
+  tvPaint();
+  tvMsg('', '开始推送：手机会一张一张往下发');
+  await pushOne(host);
+  if (pushOn) pushTimer = setInterval(pushTick, 400);
+}
+
+function pushStop(){
+  pushOn = false;
+  if (pushTimer){ clearInterval(pushTimer); pushTimer = null; }
+  if (pushHost) tvPost(pushHost, '?live=off').catch(() => {});
+  document.getElementById('tvPushNow').textContent = '已停止';
+  tvPaint();
+}
+
+document.getElementById('btnTvAll').onclick = () => {
+  if (tvBusy) return;
+  const all = window.WP_INDEX || [];
+  const list = tvCat === 'all' ? all : all.filter(w => w.cat === tvCat);
+  list.forEach(w => tvSel.add(w.id));
+  tvPaint();
+};
+document.getElementById('btnTvNone').onclick = () => {
+  if (tvBusy) return;
+  tvSel.clear();
+  tvPaint();
+};
+document.getElementById('btnTvDev').onclick = () => tvRefreshDev();
+document.getElementById('btnTvFlash').onclick = () => {
+  if (tvMode === 'push') { pushOn ? pushStop() : pushStart(); }
+  else tvFlash();
+};
+
+tvRenderChips();
+tvRenderGrid();
+tvPaintRotate();
+tvPaintFlip();
+tvRefreshDev();
+
+async function wpSetColor(hex){
+  const out = document.getElementById('otaMsg');
+  const host = (cfg.host || '').trim();
+  const rgb = hex.replace('#', '').toUpperCase();
+
+  /* 填了手表地址就直连（更快、且不依赖 OneNET 在线）；失败自动退回 MQTT */
+  if (host){
+    out.className = 'msg'; out.textContent = '下发颜色…';
+    try{
+      const r = await fetch('http://' + host + '/color?c=' + rgb);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      out.className = 'msg ok';
+      out.textContent = '已改：文字 + 图标 ' + hex;
+      return;
+    }catch(e){ /* 直连失败，走云端 */ }
+  }
+
+  out.className = 'msg'; out.textContent = '通过云端下发颜色…';
+  try{
+    await setProps({ ota_cmd: 'color:' + rgb });
+    out.className = 'msg ok'; out.textContent = '已下发：文字 + 图标 ' + hex;
+  }catch(e){
+    out.className = 'msg err'; out.textContent = '下发失败：' + e.message;
+  }
+}
+
+/* ================= 事件 ================= */
+document.getElementById('btnCfg').addEventListener('click', openCfg);
+document.getElementById('btnCfgSave').addEventListener('click', saveCfgFromForm);
+document.getElementById('btnThr').addEventListener('click', openThr);
+document.getElementById('btnThrSave').addEventListener('click', saveThr);
+document.getElementById('btnDisp').addEventListener('click', openDisp);
+document.getElementById('btnDispSave').addEventListener('click', saveDisp);
+document.getElementById('twSw').addEventListener('click', twToggle);
+document.getElementById('hrsmoothRange').addEventListener('input', ()=>calibInput('hrsmoothRange'));
+document.getElementById('hrsmoothRange').addEventListener('change', ()=>calibChange('hrsmoothRange','hr_smooth',88));
+document.getElementById('contactDcRange').addEventListener('input', ()=>calibInput('contactDcRange'));
+document.getElementById('contactDcRange').addEventListener('change', ()=>calibChange('contactDcRange','contact_dc',2500));
+document.getElementById('hrMaxRange').addEventListener('input', ()=>calibInput('hrMaxRange'));
+document.getElementById('hrMaxRange').addEventListener('change', ()=>calibChange('hrMaxRange','hr_max',130));
+document.getElementById('hrMinRange').addEventListener('input', ()=>calibInput('hrMinRange'));
+document.getElementById('hrMinRange').addEventListener('change', ()=>calibChange('hrMinRange','hr_min',50));
+document.getElementById('greenDriveRange').addEventListener('input', ()=>calibInput('greenDriveRange'));
+document.getElementById('greenDriveRange').addEventListener('change', ()=>calibChange('greenDriveRange','green_drive',10));
+document.getElementById('devSel').addEventListener('change', onDevSwitch);
+document.getElementById('btnReload').addEventListener('click', ()=>tick(true));
+document.getElementById('detHistRange').addEventListener('input', onHistSlide);
+/* 步数详情里的「今天/昨天」和柱子都靠事件委托，因为 detBody 每次重渲染都会换掉子节点 */
+document.getElementById('detBody').addEventListener('click', onStepHeadClick);
+document.getElementById('btnSendMsg').addEventListener('click', sendMessageToWatch);
+document.getElementById('btnOtaCheck').addEventListener('click', ()=>otaSend('check'));
+document.getElementById('btnOtaUp').addEventListener('click', ()=>otaSend('upgrade'));
+document.getElementById('btnWpPick').addEventListener('click', ()=>wpFileEl.click());
+wpFileEl.addEventListener('change', ()=>wpPick(wpFileEl.files[0]));
+document.getElementById('btnWpUpload').addEventListener('click', wpUpload);
+document.getElementById('wpColor').addEventListener('change', (e)=>wpSetColor(e.target.value));
+document.getElementById('btnWpColorPick').addEventListener('click', ()=>{
+  const v = document.getElementById('wpColorPick').value;
+  document.getElementById('wpColor').value = v;
+  wpSetColor(v);
+});
+document.querySelectorAll('[data-close]').forEach(b=>{
+  b.addEventListener('click', ()=>{ document.getElementById(b.dataset.close).classList.remove('show'); });
+});
+document.querySelectorAll('.mask').forEach(m=>{
+  m.addEventListener('click', e=>{ if (e.target === m) m.classList.remove('show'); });
+});
+
+/* ================= 主循环 ================= */
+let busy = false;
+async function tick(manual){
+  if (busy) return; busy = true;
+  try{
+    /* 先查在线状态，再取属性：离线时云端返回的缓存值不会刷新“更新于” */
+    await fetchOnline();
+    await fetchProps();
+    render(); renderStatus(); renderOta();
+  }catch(e){
+    online = false;
+    renderStatus();
+    const b = document.getElementById('banner');
+    b.className = 'banner show';
+    b.textContent = '取数失败：' + e.message + (cfg.key ? '' : '（点右上角 ⚙ 填 access_key）');
+  }finally{ busy = false;
+    if (document.getElementById('mDet').classList.contains('show')) drawChart();
+  }
+}
+
+render();
+renderStatus();
+renderOta();
+if (cfg.key) tick(); else openCfg();
+setInterval(tick, 5000);
+setInterval(renderOta, 1000);   /* 进度条每秒刷新，数据每 5 秒拉一次 */
+
+/* ================= 数据上传间隔（存手表 NVS） ================= */
+async function ivLoad(){
+  const host = (cfg.host || '').trim();
+  const now = document.getElementById('ivNow');
+  if (!now) return;
+  if (!host){ now.textContent = '未识别（手表还没上报 IP）'; return; }
+  try{
+    const r = await fetch('http://' + host + '/interval', { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    now.textContent = Number(j.sec) + ' 秒';
+    const inp = document.getElementById('ivInput');
+    if (inp && document.activeElement !== inp) inp.value = j.sec;
+  }catch(e){
+    now.textContent = '读不到（固件要烧带 /interval 的这一版）';
+  }
+}
+
+async function ivSave(){
+  const host = (cfg.host || '').trim();
+  const msg = document.getElementById('ivMsg');
+  const btn = document.getElementById('btnIvSave');
+  const inp = document.getElementById('ivInput');
+  if (!host){
+    msg.className = 'msg err';
+    msg.textContent = '还没识别到手表地址：确认手表已联网并上报过 ota_state';
+    return;
+  }
+  const sec = parseInt(inp.value, 10);
+  if (!isFinite(sec) || sec < 5 || sec > 300){
+    msg.className = 'msg err';
+    msg.textContent = '填 5~300 之间的秒数';
+    return;
+  }
+  btn.disabled = true;
+  msg.className = 'msg';
+  msg.textContent = '正在写入手表…';
+  try{
+    const r = await fetch('http://' + host + '/interval?sec=' + sec, { method: 'POST' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    msg.className = 'msg ok';
+    msg.textContent = '✔ 已写入手表：每 ' + sec + ' 秒上报一次（下一轮生效，掉电保留）';
+    ivLoad();
+  }catch(e){
+    msg.className = 'msg err';
+    msg.textContent = '写入失败：' + e.message + '（确认手机/电脑和手表连同一个 WiFi）';
+  }finally{
+    btn.disabled = false;
+  }
+}
+document.getElementById('btnIvSave').addEventListener('click', ivSave);
+
+/* ================= 跌倒报警开关（存手表 NVS） =================
+ * 协议见 web_up.c：
+ *   GET  /fall        → {"en":1}   1=开 0=关
+ *   POST /fall?en=0|1 → 写 NVS，立即生效（关掉时手表会顺手停掉正在响的报警） */
+let fallOn = null;   /* null = 还没读到 */
+function fallPaint(){
+  const sw = document.getElementById('fallSw');
+  const knob = document.getElementById('fallKnob');
+  const hint = document.getElementById('fallHint');
+  const now = document.getElementById('fallNow');
+  if (!sw) return;
+  const on = (fallOn === true);
+  sw.style.background = on ? '#2563eb' : '#cbd5e1';
+  knob.style.transform = on ? 'translateX(21px)' : 'none';
+  hint.textContent = on ? '开：摔倒后蜂鸣 + 手表弹窗提醒' : '关：不检测跌倒，也不报警';
+  hint.style.color = on ? '#2563eb' : '#94a3b8';
+  if (fallOn === null) now.textContent = '读取中…';
+  else now.textContent = on ? '已打开' : '已关闭';
+}
+
+async function fallLoad(){
+  const host = (cfg.host || '').trim();
+  const now = document.getElementById('fallNow');
+  if (!now) return;
+  if (!host){ fallOn = null; now.textContent = '未识别（手表还没上报 IP）'; return; }
+  try{
+    const r = await fetch('http://' + host + '/fall', { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    fallOn = !!j.en;
+    fallPaint();
+  }catch(e){
+    fallOn = null;
+    now.textContent = '读不到（固件要烧带 /fall 的这一版）';
+  }
+}
+
+async function fallSet(on){
+  const host = (cfg.host || '').trim();
+  const msg = document.getElementById('fallMsg');
+  if (!host){
+    msg.className = 'msg err';
+    msg.textContent = '还没识别到手表地址：确认手表已联网并上报过 ota_state';
+    return;
+  }
+  const prev = fallOn;
+  fallOn = on;
+  fallPaint();
+  msg.className = 'msg';
+  msg.textContent = '正在写入手表…';
+  try{
+    const r = await fetch('http://' + host + '/fall?en=' + (on ? 1 : 0), { method: 'POST' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    msg.className = 'msg ok';
+    msg.textContent = on ? '✔ 已打开跌倒报警：摔倒后蜂鸣 + 弹窗'
+                         : '✔ 已关闭跌倒报警：手表不再检测';
+  }catch(e){
+    fallOn = prev;
+    fallPaint();
+    msg.className = 'msg err';
+    msg.textContent = '写入失败：' + e.message + '（确认手机/电脑和手表连同一个 WiFi）';
+  }
+}
+document.getElementById('fallSw').addEventListener('click', () => fallSet(!(fallOn === true)));
+
+/* ================= AI 健康分析（DeepSeek 直连） ================= */
+/* 纯前端方案：浏览器直接 POST https://api.deepseek.com/chat/completions。
+ * 该接口带 CORS 头（file:// 打开时 Origin:null 也放行），所以不需要后端。
+ * 代价是 Key 只能存本机 localStorage —— 谁用这台浏览器谁就能花你的额度，
+ * 因此这个页面不要部署到公网；真要公网使用，改成走自己的代理接口。 */
+const AI_CFG_KEY = 'watch_ai_cfg_v1';
+const AI_DEF = { key:'', model:'deepseek-chat', base:'https://api.deepseek.com', place:'' };
+const AI_EMPTY_HTML = '点「开始分析」，把当前体征和最近一段趋势交给 DeepSeek，换一段人话解读。<br>'
+  + '请求由你的浏览器直接发往 api.deepseek.com，不经过任何中转服务器。';
+let aiCfg = (function(){
+  try{ return Object.assign({}, AI_DEF, JSON.parse(localStorage.getItem(AI_CFG_KEY) || '{}')); }
+  catch(e){ return Object.assign({}, AI_DEF); }
+})();
+let aiBusy = false, aiBtnHTML = '';
+
+function aiCfgSave(){ try{ localStorage.setItem(AI_CFG_KEY, JSON.stringify(aiCfg)); }catch(e){} }
+function aiCfgMsg(t, cls){
+  const el = document.getElementById('aiCfgMsg');
+  if (!el) return;
+  el.className = 'msg ' + (cls || '');
+  el.textContent = t || '';
+}
+function aiSetStat(t, warn){
+  const el = document.getElementById('aiStat');
+  if (!el) return;
+  el.textContent = t;
+  el.className = 'aistat' + (warn ? ' warn' : '');
+}
+function aiOutEl(){ return document.getElementById('aiOut'); }
+function aiBase(){ return (aiCfg.base || AI_DEF.base).replace(/\/+$/, ''); }
+function aiOutKey(){ return 'watch_ai_out_v1:' + cfg.dev; }
+
+/* ---- 折叠：默认展开；收起后记在本机，下次打开还是收起的 ---- */
+const AI_OPEN_KEY = 'watch_ai_open_v1';
+function aiIsOpen(){
+  try{ return localStorage.getItem(AI_OPEN_KEY) !== '0'; }catch(e){ return true; }
+}
+function aiEsc(s){
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+function aiBrief(md){
+  const clean = s => s
+    .replace(/^[-*•]\s+/, '').replace(/^\d+[.、)]\s*/, '')
+    .replace(/[*`#>]/g, '')
+    .replace(/\s+([：:，。、！？；])/g, '$1')
+    .trim();
+  const lines = String(md || '').replace(/\r/g, '').split('\n').map(s => s.trim()).filter(Boolean);
+  const isHead = l => /^#{1,4}\s+/.test(l) || /^\*\*[^*]{1,28}\*\*$/.test(l);
+
+  /* 只取第一个小标题下面的那一段（也就是「一句话结论」），到第二个标题就停 */
+  const out = [];
+  let seenHead = false;
+  for (const l of lines){
+    if (isHead(l)){
+      if (seenHead) break;
+      seenHead = true;
+      continue;
+    }
+    out.push(clean(l));
+  }
+  const s = out.join(' ').replace(/\s+/g, ' ').trim();
+  return s.length > 54 ? s.slice(0, 54) + '…' : (s || '点开查看分析');
+}
+function aiUpdateSum(md){
+  const el = document.getElementById('aiSum');
+  if (!el) return;
+  if (md === undefined){
+    let c = null;
+    try{ c = JSON.parse(localStorage.getItem(aiOutKey()) || 'null'); }catch(e){}
+    md = (c && c.text) ? c.text : '';
+  }
+  el.innerHTML = md
+    ? '<b>上次结论</b> · ' + aiEsc(aiBrief(md))
+    : '还没有分析过，点开试一次';
+}
+function aiSetOpen(open, persist){
+  const card = document.getElementById('aiCard');
+  if (!card) return;
+  card.classList.toggle('closed', !open);
+  const tg = document.getElementById('aiToggle');
+  if (tg) tg.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (persist !== false){
+    try{ localStorage.setItem(AI_OPEN_KEY, open ? '1' : '0'); }catch(e){}
+  }
+  if (!open) aiUpdateSum();
+}
+
+/* ---- 把当前数据整理成给模型的快照（只挑模型用得上的，别把原始 props 全塞进去） ---- */
+function aiSnapshot(){
+  const t = thresholds();
+  const vit = [];
+  const stamp = k => (propTime[k] ? fmtFull(propTime[k]) : '未知');
+  const state = k => (k && propStale[k]) ? '旧值（本轮没测到，沿用上次）' : '本轮新值';
+  const add = (name, val, unit, k, ref) => {
+    if (!isFinite(val) || val <= 0) return;
+    vit.push({
+      indicator: name,
+      value: Math.round(val * 100) / 100,
+      unit: unit,
+      sampled_at: k ? stamp(k) : '未知',
+      state: state(k),
+      ref: ref || ''
+    });
+  };
+
+  add('心率', props.heart_rate, 'bpm', 'heart_rate', '设备阈值 ' + t.hr_low + '~' + t.hr_high);
+  add('血氧', props.spo2, '%', 'spo2', '设备下限 ' + t.spo2_low);
+  const sbp = props.systolic_pressure, dbp = props.diastolic_pressure;
+  if (isFinite(sbp) && sbp > 0){
+    vit.push({
+      indicator: '血压',
+      value: Math.round(sbp) + '/' + (isFinite(dbp) && dbp > 0 ? Math.round(dbp) : '?'),
+      unit: 'mmHg',
+      sampled_at: stamp('systolic_pressure'),
+      state: state('systolic_pressure'),
+      ref: '收缩压 ' + t.sbp_low + '~' + t.sbp_high + '，舒张压 ' + t.dbp_low + '~' + t.dbp_high
+    });
+  }
+  add('体表温度', props.body_temp, '℃', 'body_temp',
+    '皮肤表面温度，不是核心体温，受环境和佩戴松紧影响，不能据此判断发热；设备阈值 ' + t.temp_low + '~' + t.temp_high);
+  add('体表湿度', props.body_humidity, '%RH', 'body_humidity', '');
+  if (isFinite(props.blood_glucose) && props.blood_glucose > 0){
+    add('血糖', props.blood_glucose / G, 'mmol/L', 'blood_glucose', '设备阈值 ' + t.bs_low + '~' + t.bs_high);
+  }
+  add('今日步数', props.step_count, '步', 'step_count', '');
+  if (isFinite(props.sleep_minutes) && props.sleep_minutes > 0){
+    add('睡眠时长', props.sleep_minutes / 60, '小时', 'sleep_minutes', '');
+  }
+  if (isFinite(props.deep_sleep_minutes) && props.deep_sleep_minutes > 0){
+    add('深睡时长', props.deep_sleep_minutes / 60, '小时', 'deep_sleep_minutes', '');
+  }
+  add('手表电量', props.battery_percent, '%', 'battery_percent', '');
+
+  /* 本机趋势：只给统计量，几百个点压成几个数，省 token 也更好读。
+   * 腕表 PPG 的单点极值几乎都是噪声（运动、接触不良、翻身），所以额外给 P10/P50/P90，
+   * 让模型看分布，而不是盯着最低/最高那一个点下结论。 */
+  const trend = [];
+  const pct = (s, p) => {
+    const i = (s.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i);
+    return s[lo] + (s[hi] - s[lo]) * (i - lo);
+  };
+  [['heart_rate','心率','bpm'], ['spo2','血氧','%'],
+   ['body_temp','体表温度','℃'], ['blood_glucose','血糖','mmol/L']].forEach(function(it){
+    const k = it[0];
+    /* 只看最近 1 小时：本机缓存能存几百个点，隔天再看时别把昨天的也算进"最近趋势" */
+    const cut = Date.now() - 60 * 60 * 1000;
+    const arr = (his[k] || []).filter(p => Array.isArray(p) && p[0] >= cut).slice(-120);
+    if (arr.length < 8) return;                  /* 样本太少，不给趋势，免得一句话就下结论 */
+    const conv = (k === 'blood_glucose') ? (1 / G) : 1;   /* 内部存 mg/dL，模型看 mmol/L */
+    const vs = arr.map(p => Number(p[1])).filter(v => isFinite(v) && v > 0).map(v => v * conv);
+    if (vs.length < 8) return;
+    const s = vs.slice().sort((a, b) => a - b);
+    const r1 = x => Math.round(x * 10) / 10;
+    trend.push({
+      indicator: it[1], unit: it[2], samples: vs.length,
+      span_minutes: Math.max(1, Math.round((arr[arr.length - 1][0] - arr[0][0]) / 60000)),
+      p10: r1(pct(s, 0.1)), p50: r1(pct(s, 0.5)), p90: r1(pct(s, 0.9)),
+      avg: r1(vs.reduce((a, b) => a + b, 0) / vs.length),
+      min: r1(s[0]), max: r1(s[s.length - 1]),
+      latest: r1(vs[vs.length - 1])
+    });
+  });
+
+  return {
+    device: cfg.dev,
+    online: online ? '在线' : '离线',
+    last_data_at: lastOk ? fmtFull(lastOk) : '无',
+    seconds_since_update: lastOk ? Math.max(0, Math.round((Date.now() - lastOk) / 1000)) : null,
+    vitals: vit,
+    trends: trend,
+    thresholds: t,
+    alerts: getAlerts()
+  };
+}
+
+/* ---- 天气：问「今天冷不冷 / 能不能跑步」时，把当地天气一起喂给模型。
+ *      数据源和天气页一致（open-meteo，免 Key、允许跨域），地点取 AI 设置里的「所在地」，
+ *      没填就退回天气页输入框里的城市。查不到就返回一句说明，让模型直说不知道，别瞎编。 ---- */
+const AI_WX_TXT = {
+  0:'晴', 1:'大部晴', 2:'多云', 3:'阴', 45:'雾', 48:'雾凇',
+  51:'毛毛雨', 53:'毛毛雨', 55:'毛毛雨', 56:'冻雨', 57:'冻雨',
+  61:'小雨', 63:'中雨', 65:'大雨', 66:'冻雨', 67:'冻雨',
+  71:'小雪', 73:'中雪', 75:'大雪', 77:'米雪',
+  80:'阵雨', 81:'阵雨', 82:'强阵雨', 85:'阵雪', 86:'阵雪',
+  95:'雷暴', 96:'雷暴伴冰雹', 99:'雷暴伴冰雹'
+};
+function aiWantsWeather(q){
+  return /天气|气温|下雨|下雪|雨|雪|风大|冷不冷|热不热|穿什么|带伞|紫外线|雾霾|空气|户外|出门|跑步|散步|晒|湿度/.test(q || '');
+}
+async function aiWeather(){
+  const q = (aiCfg.place || '').trim() ||
+            ((document.getElementById('wxPlace') || {}).value || '').trim();
+  if (!q) return null;
+
+  try{
+    const loc = await wxGeocode(q);   /* 复用天气页的地名解析（本地城市表 + open-meteo 地理编码） */
+    if (!loc) return '（用户填的所在地「' + q + '」没能解析出坐标，查不到天气）';
+
+    const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + loc.lat + '&longitude=' + loc.lon +
+      '&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m' +
+      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max' +
+      '&timezone=auto&forecast_days=3';
+    const r = await fetch(url, { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    const c = j.current || {}, d = j.daily || {};
+    const num = v => (v === null || v === undefined || !isFinite(v)) ? '—' : Math.round(v);
+    const code = v => AI_WX_TXT[v] || '未知';
+
+    const out = [];
+    out.push(loc.name + (loc.admin ? '（' + loc.admin + '）' : '') + ' · ' + (j.timezone || '时区未知'));
+    out.push('现在：' + code(c.weather_code) + '，' + num(c.temperature_2m) + '℃（体感 ' + num(c.apparent_temperature) +
+      '℃），湿度 ' + num(c.relative_humidity_2m) + '%，风速 ' + num(c.wind_speed_10m) + ' km/h，降水 ' +
+      (isFinite(c.precipitation) ? c.precipitation : 0) + ' mm');
+    const days = d.time || [];
+    ['今天', '明天', '后天'].forEach(function(label, i){
+      if (!days[i]) return;
+      const p = (d.precipitation_probability_max || [])[i];
+      out.push(label + ' ' + days[i] + '：' + code((d.weather_code || [])[i]) + '，' +
+        num((d.temperature_2m_min || [])[i]) + '~' + num((d.temperature_2m_max || [])[i]) + '℃，' +
+        '降水概率 ' + (p === null || p === undefined ? '—' : p + '%'));
+    });
+    return out.join('\n');
+  }catch(e){
+    return '（查天气失败：' + (e && e.message ? e.message : e) + '）';
+  }
+}
+
+async function aiBuildMessages(){
+  const snap = aiSnapshot();
+  const focus = (document.getElementById('aiFocus').value || '').trim();
+  const wx = await aiWeather();
+  const now = new Date();
+  const week = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][now.getDay()];
+
+  const sys = [
+    '你是一名智能穿戴设备的健康数据分析助手。设备是一块 ESP32 手表，传感器：MAX30102（心率/血氧）、AHT20（体表温湿度）、MPU6050（计步），血压和血糖由用户手动录入。服务对象是普通家庭用户。',
+    '关于用户本人的数据，你手上只有：当前体征、最近趋势、设备阈值、报警，以及（可能提供的）当地天气。涉及这些数值时以给定数据为准，没给就直说，不要编造；与个人数据无关的常识问题（名词解释、原理、通用建议）可以正常回答。',
+    '',
+    '【数据口径，最容易搞错的地方】',
+    '- 体表温度是 AHT20 测的皮肤表面温度，不是核心体温。不能用来判断发烧，更不能说“超出上限 0.4℃，属低烧”。只能说“体表温度偏高，可能和环境或佩戴松紧有关，想确认请用体温计”。',
+    '- 血氧、心率的 min / max 是单点极值，多半来自运动、手指接触不良、翻身。不要凭一个最低点就说“有短暂下探 / 缺氧”。判断看 p50（中位数）、p10/p90 和最新值。',
+    '- 步数、睡眠是当日累计；睡眠 0 通常是当天还没统计，不等于没睡。',
+    '- 数据缺失或标为「旧值」的，要明确指出，不能当成正常。',
+    '',
+    '【按用户意图分流，别答非所问】',
+    'A. 只是打招呼或闲聊（“你好”“在吗”“谢谢”）：用 1~2 句话回应，顺带概括当前状态（例如“现在心率 88、血氧 96，都在范围内”），再问一句想了解什么。不要输出报告结构、不要 ### 标题。',
+    'B. 问了具体问题（“心率是不是偏高”“今天能跑步吗”“昨晚睡得怎么样”）：围绕这个问题回答，可以引用数据，但不要把整份报告倒一遍；150 字以内。',
+    'C. 没提具体要求（只有“分析一下”，或输入框为空）：输出下面的完整报告，400 字以内。',
+    'D. 与体征无关的问题（天气、穿衣、带不带伞）：直接回答。给了【当地天气】就用它；没给就直说没取到，并提示可在 AI 设置里填「所在地」。',
+    '',
+    '【通用规则】',
+    '1. 不做诊断、不写病名结论（不要说“低烧”“贫血”“心律不齐”这类判断）、不建议药物或剂量；确有明显异常才建议线下就医。',
+    '2. 简体中文，像靠谱的家庭医生：直接、具体，不说套话，不复述原始 JSON，不用“值得警惕”这类制造焦虑的词。',
+    '3. 血糖按 1 mmol/L = 18.018 mg/dL，你拿到的已经是 mmol/L。',
+    '',
+    '【完整报告结构】标题用 ###，依次为：',
+    '### 一句话结论',
+    '### 逐项解读',
+    '- **指标 数值单位**：与阈值/p50 对比，说明意味着什么（最多 5 条）',
+    '### 需要留意',
+    '### 可以做的事',
+    '### 说明'
+  ].join('\n');
+
+  const lines = [
+    '【当前时间】' + fmtFull(now.getTime()) + ' ' + week,
+    '',
+    '【设备与状态】',
+    '设备：' + snap.device + '，当前' + snap.online,
+    '最近一次成功取数：' + snap.last_data_at +
+      (snap.seconds_since_update !== null ? '（约 ' + snap.seconds_since_update + ' 秒前）' : ''),
+    '',
+    '【当前体征】',
+    JSON.stringify(snap.vitals, null, 1),
+    '',
+    '【本机最近趋势】腕表采样统计。p10/p50/p90 是分位数，看整体水平用 p50；min/max 只是单点极值，多为运动或接触不良的噪声，不要拿它下结论；latest 是最新一次采样',
+    snap.trends.length ? JSON.stringify(snap.trends, null, 1) : '（历史样本不足）',
+    '',
+    '【设备报警阈值】',
+    JSON.stringify(snap.thresholds),
+    '',
+    '【当前已触发的阈值报警】',
+    snap.alerts.length ? snap.alerts.join('；') : '无'
+  ];
+  if (wx) lines.push('', '【当地天气】', wx);
+  if (focus){
+    lines.push('', '【用户想问】', focus);
+    /* 只说了句“你好”时，别让它把整份体检报告倒出来 */
+    if (/^(你好|您好|hi|hello|嗨|哈喽|在吗|在不在|谢谢|多谢|早|早安|早上好|中午好|晚上好|哈喽哈喽)[\s!！。.~～,，?？]*$/i.test(focus)){
+      lines.push('', '【注意】这句只是打招呼，不是要健康报告：按 A 类回答，一两句话回应 + 一句当前状态，不要用 ### 标题，也不要列建议清单。');
+    }
+  }
+
+  return [
+    { role: 'system', content: sys },
+    { role: 'user', content: lines.join('\n') }
+  ];
+}
+
+/* ---- 极简 Markdown 渲染（先转义再排格式，不引入外部库） ---- */
+function aiMd(src){
+  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const inl = s => esc(s)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  let html = '', mode = null;
+  const close = () => { if (mode){ html += '</' + mode + '>'; mode = null; } };
+
+  String(src).replace(/\r/g, '').split('\n').forEach(function(raw){
+    const tr = raw.trim();
+    if (!tr){ close(); return; }
+    let m;
+    if ((m = tr.match(/^#{1,4}\s*(.+)$/)) || (m = tr.match(/^\*\*([^*]{1,28})\*\*$/))){
+      close();
+      html += '<h4>' + inl(m[1]) + '</h4>';
+      return;
+    }
+    if ((m = tr.match(/^[-*•]\s+(.+)$/)) || (m = tr.match(/^\d+[.、)]\s*(.+)$/))){
+      if (mode !== 'ul'){ close(); html += '<ul>'; mode = 'ul'; }
+      html += '<li>' + inl(m[1]) + '</li>';
+      return;
+    }
+    close();
+    html += '<p>' + inl(tr) + '</p>';
+  });
+  close();
+  return html;
+}
+function aiPaint(md, streaming){
+  const el = aiOutEl();
+  if (!el) return;
+  el.innerHTML = aiMd(md) + (streaming ? '<span class="aicursor"></span>' : '');
+  if (streaming) el.scrollTop = el.scrollHeight;
+}
+
+/* ---- SSE 流式读取 ---- */
+function aiSSE(line, onDelta){
+  if (line.indexOf('data:') !== 0) return;
+  const payload = line.slice(5).trim();
+  if (!payload || payload === '[DONE]') return;
+  try{
+    const j = JSON.parse(payload);
+    const d = j.choices && j.choices[0] && j.choices[0].delta;
+    if (!d) return;
+    if (d.content) onDelta(d.content, false);
+    else if (d.reasoning_content) onDelta('', true);
+  }catch(e){}
+}
+async function aiReadStream(res, onDelta){
+  /* 老 WebView 没有 ReadableStream 时退回整体解析（依旧能出结果，只是不分段） */
+  if (!res.body || typeof res.body.getReader !== 'function'){
+    const txt = await res.text();
+    txt.split('\n').forEach(l => aiSSE(l.trim(), onDelta));
+    return;
+  }
+  const reader = res.body.getReader();
+  const dec = (typeof TextDecoder !== 'undefined') ? new TextDecoder('utf-8') : null;
+  let buf = '';
+  while (true){
+    const r = await reader.read();
+    if (r.done) break;
+    buf += dec ? dec.decode(r.value, { stream:true }) : String.fromCharCode.apply(null, r.value);
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0){
+      const line = buf.slice(0, i).replace(/\r$/, '').trim();
+      buf = buf.slice(i + 1);
+      if (line) aiSSE(line, onDelta);
+    }
+  }
+  buf = buf.trim();
+  if (buf) aiSSE(buf, onDelta);
+}
+
+function aiHttpErr(s, d){
+  const m = {
+    400: '请求格式有问题（400）',
+    401: 'API Key 无效（401）：检查是否复制完整、是否已被删除',
+    402: '账户余额不足（402）：去 platform.deepseek.com 充值',
+    422: '参数不合法（422）',
+    429: '请求太频繁（429）：等几秒再试',
+    500: 'DeepSeek 服务异常（500）',
+    503: '服务繁忙（503）：稍后再试'
+  };
+  return (m[s] || ('HTTP ' + s)) + (d ? ' · ' + d : '');
+}
+
+async function aiAnalyze(){
+  if (aiBusy) return;
+  aiSetOpen(true);   /* 万一被收起，先展开，不然看不到流式输出 */
+  if (!aiCfg.key){
+    aiCfgOpen();
+    aiCfgMsg('还没有填 DeepSeek API Key，填完保存再点分析', 'err');
+    return;
+  }
+  const snap = aiSnapshot();
+  if (!snap.vitals.length){
+    aiPaint('还没有取到体征数据，等云端刷新一次（约 5 秒）再点。', false);
+    aiSetStat('无数据', true);
+    return;
+  }
+
+  const btn = document.getElementById('btnAI');
+  const out = aiOutEl();
+  const model = aiCfg.model || 'deepseek-chat';
+  aiBusy = true;
+  btn.disabled = true;
+  btn.textContent = '分析中…';
+  aiSetStat(model);
+  out.innerHTML = '<div class="aiempty"><span class="aidots"><i></i><i></i><i></i></span>'
+    + 'DeepSeek 正在读数据…</div>';
+
+  const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  const body = {
+    model: model,
+    stream: true,
+    max_tokens: 1200
+  };
+  if (model.indexOf('reasoner') < 0) body.temperature = 0.5;   /* reasoner 不吃温度参数 */
+
+  let text = '', lastPaint = 0, lastThink = 0;
+  try{
+    body.messages = await aiBuildMessages();   /* 内部会按需查一次当地天气，失败不影响分析 */
+    const res = await fetch(aiBase() + '/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + aiCfg.key },
+      body: JSON.stringify(body),
+      signal: ctl ? ctl.signal : undefined
+    });
+    if (!res.ok){
+      let detail = '';
+      try{
+        const j = await res.json();
+        detail = (j.error && (j.error.message || j.error.code)) || j.message || '';
+      }catch(e){}
+      throw new Error(aiHttpErr(res.status, detail));
+    }
+
+    await aiReadStream(res, function(piece, isReasoning){
+      if (isReasoning){
+        /* deepseek-reasoner 先输出思考过程：给个提示，别让页面像卡死 */
+        const now = Date.now();
+        if (!text && now - lastThink > 600){
+          lastThink = now;
+          out.innerHTML = '<div class="aiempty"><span class="aidots"><i></i><i></i><i></i></span>'
+            + '推理中（deepseek-reasoner 先想后答）…</div>';
+        }
+        return;
+      }
+      text += piece;
+      const now = Date.now();
+      if (now - lastPaint > 60 || text.length < 40){
+        lastPaint = now;
+        aiPaint(text, true);
+      }
+    });
+
+    if (!text.trim()) throw new Error('接口没返回内容，换个模型或稍后重试');
+    aiPaint(text, false);
+    out.scrollTop = 0;   /* 流式输出会把滚动条带到底部，结束后回到开头，先看结论 */
+    try{
+      localStorage.setItem(aiOutKey(), JSON.stringify({ text: text, at: Date.now(), model: model }));
+    }catch(e){}
+    aiUpdateSum(text);
+    aiSetStat(model + ' · ' + fmtShort(Date.now()).slice(6));
+  }catch(e){
+    const msg = (e && e.name === 'AbortError') ? '请求已取消' : (e && e.message ? e.message : String(e));
+    aiPaint('分析失败：' + msg + '\n\n点右下角 ⚙ 可以检查 Key、模型和接口地址；网络被代理拦截时也会这样。', false);
+    aiSetStat('调用失败', true);
+  }finally{
+    aiBusy = false;
+    btn.disabled = false;
+    btn.innerHTML = aiBtnHTML;
+  }
+}
+
+/* ---- 设置弹窗 ---- */
+function aiCfgOpen(){
+  document.getElementById('aiKey').value = aiCfg.key || '';
+  document.getElementById('aiModel').value = aiCfg.model || 'deepseek-chat';
+  document.getElementById('aiPlace').value = aiCfg.place || '';
+  document.getElementById('aiBase').value = aiCfg.base || AI_DEF.base;
+  aiCfgMsg(aiCfg.key ? '' : '还没有 Key：去 platform.deepseek.com → API keys 新建（需先充值）',
+    aiCfg.key ? '' : 'err');
+  document.getElementById('mAI').classList.add('show');
+}
+async function aiTest(){
+  const key = document.getElementById('aiKey').value.trim();
+  const base = (document.getElementById('aiBase').value.trim() || AI_DEF.base).replace(/\/+$/, '');
+  if (!key){ aiCfgMsg('先填 API Key', 'err'); return; }
+  aiCfgMsg('测试中…');
+  try{
+    const r = await fetch(base + '/models', { headers: { 'Authorization': 'Bearer ' + key } });
+    if (r.status === 401) throw new Error('Key 无效（401）');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    const ids = (j.data || []).map(x => x.id).filter(Boolean);
+    aiCfgMsg('连接正常 ✔ 可用模型：' + (ids.join(' / ') || '（未返回列表）'), 'ok');
+  }catch(e){
+    aiCfgMsg('连接失败：' + (e && e.message ? e.message : e) + '（代理/网络问题要单独排查）', 'err');
+  }
+}
+function aiSave(){
+  const key = document.getElementById('aiKey').value.trim();
+  const model = document.getElementById('aiModel').value;
+  const place = document.getElementById('aiPlace').value.trim();
+  const base = document.getElementById('aiBase').value.trim() || AI_DEF.base;
+  if (!key){ aiCfgMsg('API Key 不能为空', 'err'); return; }
+  if (base === AI_DEF.base && key.indexOf('sk-') !== 0){
+    aiCfgMsg('这不像 DeepSeek 的 Key（一般 sk- 开头），确认一下', 'err');
+    return;
+  }
+  aiCfg = { key: key, model: model, base: base, place: place };
+  aiCfgSave();
+  aiCfgMsg('已保存到本机浏览器', 'ok');
+  aiSetStat(model);
+  setTimeout(function(){ document.getElementById('mAI').classList.remove('show'); }, 450);
+}
+function aiClear(){
+  if (!confirm('清除本机保存的 DeepSeek Key？')) return;
+  aiCfg = { key: '', model: aiCfg.model, base: aiCfg.base, place: aiCfg.place || '' };
+  aiCfgSave();
+  document.getElementById('aiKey').value = '';
+  aiCfgMsg('已清除', 'ok');
+  aiSetStat('未配置 Key', true);
+}
+async function aiCopy(){
+  const txt = (aiOutEl().innerText || '').trim();
+  if (!txt) return;
+  const btn = document.getElementById('btnAICopy');
+  try{
+    if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(txt);
+    else throw new Error('no clipboard');
+    btn.textContent = '已复制';
+  }catch(e){
+    btn.textContent = '复制失败';
+  }
+  setTimeout(function(){ btn.textContent = '复制'; }, 1200);
+}
+
+function aiRestore(){
+  let c = null;
+  try{ c = JSON.parse(localStorage.getItem(aiOutKey()) || 'null'); }catch(e){}
+  if (c && c.text){
+    aiPaint(c.text, false);
+    aiSetStat((c.model || aiCfg.model) + ' · ' + fmtShort(c.at).slice(6));
+  }else{
+    aiOutEl().innerHTML = '<div class="aiempty">' + AI_EMPTY_HTML + '</div>';
+    aiSetStat(aiCfg.key ? (aiCfg.model || 'deepseek-chat') : '未配置 Key', !aiCfg.key);
+  }
+  aiUpdateSum(c && c.text ? c.text : '');
+}
+
+function aiInit(){
+  const btn = document.getElementById('btnAI');
+  if (!btn) return;
+  aiBtnHTML = btn.innerHTML;
+  btn.addEventListener('click', aiAnalyze);
+  document.getElementById('btnAISet').addEventListener('click', aiCfgOpen);
+  document.getElementById('btnAITest').addEventListener('click', aiTest);
+  document.getElementById('btnAISave').addEventListener('click', aiSave);
+  document.getElementById('btnAIClear').addEventListener('click', aiClear);
+  document.getElementById('btnAICopy').addEventListener('click', aiCopy);
+  document.getElementById('aiFocus').addEventListener('keydown', function(e){
+    if (e.key === 'Enter'){ e.preventDefault(); aiAnalyze(); }
+  });
+  /* 切设备后，右下角的分析结果是跟着设备走的，换一台要换回它自己的缓存 */
+  document.getElementById('devSel').addEventListener('change', function(){ setTimeout(aiRestore, 0); });
+
+  /* 折叠：点标题栏收起/展开；收起后点摘要行直接展开 */
+  document.getElementById('aiToggle').addEventListener('click', function(){
+    aiSetOpen(document.getElementById('aiCard').classList.contains('closed'));
+  });
+  document.getElementById('aiSum').addEventListener('click', function(){ aiSetOpen(true); });
+
+  aiRestore();
+  aiSetOpen(aiIsOpen(), false);
+}
+aiInit();
+
+/* ================= 分屏切换 ================= */
+function goView(id){
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === id));
+  if (id === 'v-tv' && typeof tvRefreshDev === 'function') tvRefreshDev();
+  if (id === 'v-weather' && typeof wxLoad === 'function') wxLoad();
+  if (id === 'v-device' && typeof ivLoad === 'function') ivLoad();
+  if (id === 'v-device' && typeof fallLoad === 'function') fallLoad();
+  window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+}
+document.querySelectorAll('[data-go]').forEach(el => {
+  el.addEventListener('click', () => goView(el.dataset.go));
+});
+</script>
+</body>
+</html>

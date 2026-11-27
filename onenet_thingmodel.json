@@ -1,0 +1,614 @@
+{
+  "version": "1.0",
+  "profile": {
+    "industryId": "8",
+    "sceneId": "46",
+    "categoryId": "378",
+    "productId": "YOUR_PRODUCT_ID"
+  },
+  "properties": [
+    {
+      "identifier": "battery_percent",
+      "name": "电量",
+      "functionType": "u",
+      "accessMode": "r",
+      "desc": "%",
+      "dataType": {
+        "type": "int32",
+        "specs": {
+          "max": "100",
+          "min": "0",
+          "step": "1",
+          "unit": "%"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "blank_sec",
+      "name": "自动息屏时长",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "秒，5~120，网页可下发修改",
+      "dataType": {
+        "type": "int32",
+        "specs": {
+          "max": "120",
+          "min": "5",
+          "step": "1",
+          "unit": "秒"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "blood_glucose",
+      "name": "血糖",
+      "functionType": "u",
+      "accessMode": "r",
+      "desc": "mg/dL（看板按 mmol/L 显示）",
+      "dataType": {
+        "type": "int32",
+        "specs": {
+          "max": "600",
+          "min": "0",
+          "step": "1",
+          "unit": "mg/dL"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "body_humidity",
+      "name": "体表湿度",
+      "functionType": "u",
+      "accessMode": "r",
+      "desc": "%RH",
+      "dataType": {
+        "type": "float",
+        "specs": {
+          "max": "100",
+          "min": "0",
+          "step": "0.1",
+          "unit": "%RH"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "body_temp",
+      "name": "体表温度",
+      "functionType": "u",
+      "accessMode": "r",
+      "desc": "℃ ，未测到为 0",
+      "dataType": {
+        "type": "float",
+        "specs": {
+          "max": "60",
+          "min": "0",
+          "step": "0.1",
+          "unit": "℃"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "bs_high",
+      "name": "血糖上限",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "mmol/L，可下发修改",
+      "dataType": {
+        "type": "float",
+        "specs": {
+          "max": "30",
+          "min": "1",
+          "step": "0.1",
+          "unit": "mmol/L"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "bs_low",
+      "name": "血糖下限",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "mmol/L，可下发修改",
+      "dataType": {
+        "type": "float",
+        "specs": {
+          "max": "15",
+          "min": "1",
+          "step": "0.1",
+          "unit": "mmol/L"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "contact_dc",
+      "name": "佩戴灵敏度",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "绿光 DC 门槛 1000~4000，越低越容易判\"戴上\"，放桌上误报就调大",
+      "dataType": {
+        "type": "int32",
+        "specs": {
+          "max": "4000",
+          "min": "1000",
+          "step": "1",
+          "unit": ""
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "dbp_high",
+      "name": "舒张压上限",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "可下发修改",
+      "dataType": {
+        "type": "int32",
+        "specs": {
+          "max": "150",
+          "min": "50",
+          "step": "1",
+          "unit": "mmHg"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "dbp_low",
+      "name": "舒张压下限",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "可下发修改",
+      "dataType": {
+        "type": "int32",
+        "specs": {
+          "max": "110",
+          "min": "30",
+          "step": "1",
+          "unit": "mmHg"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "deep_sleep_minutes",
+      "name": "深睡时长",
+      "functionType": "u",
+      "accessMode": "r",
+      "desc": "min，MPU 姿态判稳累计（连续静止 ≥10 分钟才计）",
+      "dataType": {
+        "type": "int32",
+        "specs": {
+          "max": "1440",
+          "min": "0",
+          "step": "1",
+          "unit": "min"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "diastolic_pressure",
+      "name": "舒张压",
+      "functionType": "u",
+      "accessMode": "r",
+      "desc": "mmHg",
+      "dataType": {
+        "type": "int32",
+        "specs": {
+          "max": "200",
+          "min": "0",
+          "step": "1",
+          "unit": "mmHg"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "green_drive",
+      "name": "灯光强度",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "LED 驱动电流 5~20mA：MAX30102 管红光+红外，MAX30101 管绿光",
+      "dataType": {
+        "type": "int32",
+        "specs": {
+          "max": "20",
+          "min": "5",
+          "step": "1",
+          "unit": "mA"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "heart_rate",
+      "name": "心率",
+      "functionType": "u",
+      "accessMode": "r",
+      "desc": "bpm，未测量时为 0",
+      "dataType": {
+        "type": "int32",
+        "specs": {
+          "max": "200",
+          "min": "0",
+          "step": "1",
+          "unit": "bpm"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "hr_high",
+      "name": "心率上限",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "可下发修改",
+      "dataType": {
+        "type": "int32",
+        "specs": {
+          "max": "200",
+          "min": "60",
+          "step": "1",
+          "unit": "bpm"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "hr_low",
+      "name": "心率下限",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "可下发修改",
+      "dataType": {
+        "type": "int32",
+        "specs": {
+          "max": "100",
+          "min": "30",
+          "step": "1",
+          "unit": "bpm"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "hr_max",
+      "name": "心率测量上限",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "100~180 BPM，超过此值的心率丢弃（防假高值）；与报警用的 hr_high 不同",
+      "dataType": {
+        "type": "int32",
+        "specs": {
+          "max": "180",
+          "min": "100",
+          "step": "1",
+          "unit": ""
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "hr_min",
+      "name": "心率测量下限",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "30~100 BPM，低于此值的心率丢弃（防漏拍算成一半）；与报警用的 hr_low 不同",
+      "dataType": {
+        "type": "int32",
+        "specs": {
+          "max": "100",
+          "min": "30",
+          "step": "1",
+          "unit": ""
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "hr_smooth",
+      "name": "心率平滑强度",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "70~95，值越大心率显示越平滑（70=快 95=慢）",
+      "dataType": {
+        "type": "int32",
+        "specs": {
+          "max": "95",
+          "min": "70",
+          "step": "1",
+          "unit": ""
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "message",
+      "name": "消息",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "",
+      "dataType": {
+        "type": "string",
+        "specs": {
+          "length": 512
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "ota_cmd",
+      "name": "OTA指令",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "",
+      "dataType": {
+        "type": "string",
+        "specs": {
+          "length": 32
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "ota_state",
+      "name": "OTA状态",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "",
+      "dataType": {
+        "type": "string",
+        "specs": {
+          "length": 64
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "ota_url",
+      "name": "壁纸直链",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "",
+      "dataType": {
+        "type": "string",
+        "specs": {
+          "length": 256
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "sbp_high",
+      "name": "收缩压上限",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "可下发修改",
+      "dataType": {
+        "type": "int32",
+        "specs": {
+          "max": "220",
+          "min": "90",
+          "step": "1",
+          "unit": "mmHg"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "sbp_low",
+      "name": "收缩压下限",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "可下发修改",
+      "dataType": {
+        "type": "int32",
+        "specs": {
+          "max": "140",
+          "min": "60",
+          "step": "1",
+          "unit": "mmHg"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "sleep_minutes",
+      "name": "睡眠时长",
+      "functionType": "u",
+      "accessMode": "r",
+      "desc": "min，睡眠页秒表累计",
+      "dataType": {
+        "type": "int32",
+        "specs": {
+          "max": "1440",
+          "min": "0",
+          "step": "1",
+          "unit": "min"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "sleep_thr_hours",
+      "name": "睡眠充足阈值",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "",
+      "dataType": {
+        "type": "float",
+        "specs": {
+          "max": "16",
+          "min": "2",
+          "step": "0.1",
+          "unit": "小时"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "spo2",
+      "name": "血氧",
+      "functionType": "u",
+      "accessMode": "r",
+      "desc": "% ，未测量时为 0",
+      "dataType": {
+        "type": "int32",
+        "specs": {
+          "max": "100",
+          "min": "0",
+          "step": "1",
+          "unit": "%"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "spo2_low",
+      "name": "血氧下限",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "可下发修改",
+      "dataType": {
+        "type": "int32",
+        "specs": {
+          "max": "100",
+          "min": "70",
+          "step": "1",
+          "unit": "%"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "step_count",
+      "name": "步数",
+      "functionType": "u",
+      "accessMode": "r",
+      "desc": "今日步数",
+      "dataType": {
+        "type": "int32",
+        "specs": {
+          "max": "100000",
+          "min": "0",
+          "step": "1",
+          "unit": "步"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "systolic_pressure",
+      "name": "收缩压",
+      "functionType": "u",
+      "accessMode": "r",
+      "desc": "mmHg",
+      "dataType": {
+        "type": "int32",
+        "specs": {
+          "max": "250",
+          "min": "0",
+          "step": "1",
+          "unit": "mmHg"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "temp_high",
+      "name": "体温上限",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "可下发修改",
+      "dataType": {
+        "type": "float",
+        "specs": {
+          "max": "60",
+          "min": "30",
+          "step": "0.1",
+          "unit": "℃"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "temp_low",
+      "name": "体温下限",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "可下发修改",
+      "dataType": {
+        "type": "float",
+        "specs": {
+          "max": "37",
+          "min": "30",
+          "step": "0.1",
+          "unit": "℃"
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    },
+    {
+      "identifier": "touch_wake",
+      "name": "触摸亮屏_按住息屏",
+      "functionType": "u",
+      "accessMode": "rw",
+      "desc": "1=点屏幕亮屏、按住屏幕息屏；0=触摸不响应，只能按键2",
+      "dataType": {
+        "type": "int32",
+        "specs": {
+          "max": "1",
+          "min": "0",
+          "step": "1",
+          "unit": ""
+        }
+      },
+      "functionMode": "property",
+      "required": false
+    }
+  ],
+  "events": [],
+  "services": [],
+  "combs": []
+}

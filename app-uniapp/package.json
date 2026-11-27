@@ -1,0 +1,20 @@
+{
+  "name": "yihu-watch-app",
+  "version": "1.0.0",
+  "description": "颐护智联 · AI 多模态康养监测与智能联动家属端 APP (Uni-app Vue 3)",
+  "scripts": {
+    "dev:h5": "uni",
+    "build:h5": "uni build",
+    "dev:app": "uni -p app"
+  },
+  "dependencies": {
+    "@dcloudio/uni-app": "3.0.0-4020920240930001",
+    "@dcloudio/uni-components": "3.0.0-4020920240930001",
+    "@dcloudio/uni-h5": "3.0.0-4020920240930001",
+    "vue": "^3.4.21"
+  },
+  "devDependencies": {
+    "@dcloudio/vite-plugin-uni": "3.0.0-4020920240930001",
+    "vite": "^5.2.8"
+  }
+}

@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MyESP32S3Watch — 工程级架构认知手册</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #162032;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.12);
+      --green: #34d399;
+      --green-soft: rgba(52, 211, 153, 0.12);
+      --amber: #fbbf24;
+      --amber-soft: rgba(251, 191, 36, 0.12);
+      --red: #f87171;
+      --red-soft: rgba(248, 113, 113, 0.12);
+      --purple: #a78bfa;
+      --purple-soft: rgba(167, 139, 250, 0.12);
+      --code-bg: #0b1220;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      display: flex;
+      min-height: 100vh;
+    }
+
+    /* Sidebar */
+    aside {
+      width: 260px;
+      flex-shrink: 0;
+      background: var(--surface-2);
+      border-right: 1px solid var(--border);
+      padding: 24px 18px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+    .brand {
+      font-size: 16px;
+      font-weight: 700;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .brand-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    nav a {
+      display: block;
+      padding: 8px 12px;
+      margin-bottom: 4px;
+      border-radius: 8px;
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 13.5px;
+      transition: all 0.15s ease;
+    }
+    nav a:hover {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    /* Main */
+    main {
+      flex: 1;
+      max-width: 1060px;
+      padding: 36px 44px 80px;
+      margin: 0 auto;
+    }
+
+    header.hero {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(167, 139, 250, 0.10));
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px 32px;
+      margin-bottom: 32px;
+    }
+    header.hero h1 {
+      margin: 0 0 10px;
+      font-size: 26px;
+      color: #fff;
+      letter-spacing: 0.2px;
+    }
+    header.hero p {
+      margin: 0 0 16px;
+      color: var(--muted);
+      font-size: 14.5px;
+    }
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .badge {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-weight: 500;
+      border: 1px solid transparent;
+    }
+    .b-blue { background: var(--accent-soft); color: var(--accent); border-color: rgba(56,189,248,0.25); }
+    .b-green { background: var(--green-soft); color: var(--green); border-color: rgba(52,211,153,0.25); }
+    .b-purple { background: var(--purple-soft); color: var(--purple); border-color: rgba(167,139,250,0.25); }
+    .b-amber { background: var(--amber-soft); color: var(--amber); border-color: rgba(251,191,36,0.25); }
+    .b-red { background: var(--red-soft); color: var(--red); border-color: rgba(248,113,113,0.25); }
+
+    section {
+      margin-bottom: 40px;
+      scroll-margin-top: 24px;
+    }
+    h2 {
+      font-size: 20px;
+      color: #fff;
+      margin: 0 0 16px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    h2 .num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 700;
+    }
+    h3 {
+      font-size: 15.5px;
+      color: #f8fafc;
+      margin: 20px 0 10px;
+    }
+
+    p { margin: 0 0 12px; }
+    ul, ol { margin: 0 0 14px; padding-left: 22px; }
+    li { margin-bottom: 6px; }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      background: var(--code-bg);
+      color: #7dd3fc;
+      padding: 2px 6px;
+      border-radius: 5px;
+      border: 1px solid rgba(51, 65, 85, 0.7);
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+    }
+    .card h4 {
+      margin: 0 0 8px;
+      font-size: 14.5px;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .card p { font-size: 13.5px; color: var(--muted); margin-bottom: 0; }
+
+    /* Diagram box */
+    .arch-diagram {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin: 16px 0;
+      overflow-x: auto;
+    }
+    .arch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-width: 680px;
+    }
+    .arch-node {
+      flex: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      text-align: center;
+    }
+    .arch-node strong { display: block; color: #fff; font-size: 14px; margin-bottom: 4px; }
+    .arch-node span { display: block; color: var(--muted); font-size: 12px; }
+    .arch-arrow {
+      color: var(--accent);
+      font-size: 12px;
+      text-align: center;
+      min-width: 110px;
+      font-family: ui-monospace, monospace;
+    }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin: 14px 0 18px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      background: var(--surface);
+    }
+    th, td {
+      padding: 11px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-2);
+      color: #cbd5e1;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    tr:last-child td { border-bottom: none; }
+
+    /* Callouts */
+    .callout {
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      margin: 14px 0;
+      font-size: 13.5px;
+      border-left: 4px solid;
+    }
+    .callout-info { background: var(--accent-soft); border-color: var(--accent); }
+    .callout-ok { background: var(--green-soft); border-color: var(--green); }
+    .callout-warn { background: var(--amber-soft); border-color: var(--amber); }
+    .callout-danger { background: var(--red-soft); border-color: var(--red); }
+    .callout strong { color: #fff; }
+
+    /* Flash Partition Bar */
+    .part-bar {
+      display: flex;
+      height: 36px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      margin: 12px 0 8px;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .part-seg {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      overflow: hidden;
+      padding: 0 6px;
+      border-right: 1px solid rgba(15,23,42,0.5);
+    }
+    .part-seg:last-child { border-right: none; }
+
+    /* Flow steps */
+    .flow {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      margin-bottom: 14px;
+    }
+    .flow-title {
+      font-weight: 700;
+      color: #fff;
+      font-size: 14.5px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .flow ol { margin-bottom: 0; }
+    .flow li { font-size: 13.5px; color: #cbd5e1; }
+
+    @media (max-width: 900px) {
+      body { flex-direction: column; }
+      aside {
+        width: 100%;
+        height: auto;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+      main { padding: 24px 18px 60px; }
+    }
+  </style>
+</head>
+<body>
+
+  <aside>
+    <div class="brand">⌚ MyESP32S3Watch</div>
+    <div class="brand-sub">工程级架构认知手册 · ESP-IDF 5.5 + LVGL 9.2</div>
+    <nav>
+      <a href="#s1">1. 项目定位与整体架构</a>
+      <a href="#s2">2. 启动时序与 FreeRTOS 线程模型</a>
+      <a href="#s3">3. 硬件接口与存储分区布局</a>
+      <a href="#s4">4. 核心功能全链路追踪</a>
+      <a href="#s5">5. 核心代码地图（修改入口）</a>
+      <a href="#s6">6. 安全修改区 vs 高风险红线</a>
+      <a href="#s7">7. 常见问题排查速查表</a>
+    </nav>
+  </aside>
+
+  <main>
+    <header class="hero">
+      <h1>MyESP32S3Watch 工程级架构认知手册</h1>
+      <p>基于源码直接分析整理：涵盖硬件拓扑、FreeRTOS 双核调度、LVGL 渲染、传感器算法链路、OneNET + 本地 HTTP 双通道通信、高风险禁区与排查指南。</p>
+      <div class="badges">
+        <span class="badge b-blue">ESP32-S3 · 16MB Flash / 8MB PSRAM</span>
+        <span class="badge b-purple">ESP-IDF 5.5 · LVGL 9.2 · GUI Guider</span>
+        <span class="badge b-green">OneNET MQTT / fuse-ota</span>
+        <span class="badge b-amber">无自建后端 · 纯静态 Web + 本地 HTTP</span>
+        <span class="badge b-red">当前固件版本 v1.0.7</span>
+      </div>
+    </header>
+
+    <!-- Section 1 -->
+    <section id="s1">
+      <h2><span class="num">1</span>项目定位与整体架构</h2>
+      <p><strong>MyESP32S3Watch</strong> 是一套<strong>无自建后端、无原生 App</strong> 的端云一体智能健康手表系统。端侧采集生理与运动数据，云端依托 OneNET 物模型中转，前端通过纯静态网页 + 手表内置局域网 HTTP 服务完成展示与控制。</p>
+
+      <div class="grid-3">
+        <div class="card">
+          <h4>端侧固件 <span class="badge b-blue">ESP32-S3</span></h4>
+          <p>采集心率/血氧（MAX30102/30101）、体表温湿度（AHT20）、计步/姿态/跌倒（MPU6050）、电量（ADC）、掉电走时（RX8130CE）；提供 11 个触控页面、横屏小电视、7 天天气、蜂鸣器报警/音乐、低功耗睡眠与双分区 OTA。</p>
+        </div>
+        <div class="card">
+          <h4>云端平台 <span class="badge b-green">OneNET</span></h4>
+          <p>手表通过 WiFi + MQTT（1883 明文）直连 <code>mqtts.heclouds.com</code>，使用 OneJson 物模型上报属性并接收下行控制；远程升级走 <code>iot-api.heclouds.com</code> 的 <code>fuse-ota</code> HTTP 接口。</p>
+        </div>
+        <div class="card">
+          <h4>双通道前端 <span class="badge b-purple">Web + HTTP</span></h4>
+          <p><strong>远程通道：</strong><code>web/index.html</code> 浏览器直调 OneNET HTTPS API，跨网看看板、改阈值、下发 OTA。<br><strong>局域网通道：</strong>手表内置 <code>esp_http_server</code>（80 端口），用于传大体积壁纸、小电视 <code>.bin</code>、带图消息。</p>
+        </div>
+      </div>
+
+      <div class="arch-diagram">
+        <div class="arch-row">
+          <div class="arch-node">
+            <strong>ESP32-S3 手表固件</strong>
+            <span>传感器驱动 + PPG/计步/跌倒算法</span>
+            <span>LVGL 9 UI + 内置 HTTP Server (80)</span>
+          </div>
+          <div class="arch-arrow">
+            MQTT (1883)<br>◀━━ OneJson ━━▶<br>fuse-ota HTTP
+          </div>
+          <div class="arch-node">
+            <strong>OneNET 物联网平台</strong>
+            <span>物模型属性存储 / 下行指令</span>
+            <span>OTA 升级包托管与任务管理</span>
+          </div>
+          <div class="arch-arrow">
+            HTTPS API<br>◀━━ 签名直连 ━━▶<br>无需自建后端
+          </div>
+          <div class="arch-node">
+            <strong>纯静态 Web 控制台</strong>
+            <span><code>web/index.html</code> + <code>config.js</code></span>
+            <span>局域网可直连 <code>http://&lt;手表IP&gt;/</code></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2 -->
+    <section id="s2">
+      <h2><span class="num">2</span>启动时序与 FreeRTOS 线程模型</h2>
+
+      <h3>2.1 上电启动主链路</h3>
+      <ol>
+        <li><code>main/main.c</code> → <code>app_main()</code>：设置北京时间 <code>CST-8</code>，将 1Hz 调试日志 <code>MPU6050</code>/<code>STEPDBG</code> 降级为 <code>WARN</code>（避免 UART 阻塞占用 CPU）；初始化主总线 <code>HW_I2C_Init()</code>（I2C0 + Mutex）；从独立 I2C（IO10/11）读取外部 RTC <code>RX8130CE</code> 灌入系统时间；进入 <code>LCD_DEMO()</code>。</li>
+        <li><code>main/Src/lcd_demo.c</code> → <code>LCD_DEMO()</code>：按依赖顺序初始化 <code>CST816</code> → <code>LCD</code> → <code>Button</code> → <code>Buzzer</code> → <code>Music</code> → <code>Fall</code> → <code>Alert</code> → <code>Battery</code> → <code>Health</code> → <code>UI</code> → <code>IOT_Cloud</code> → <code>Weather</code>。</li>
+        <li>读取 NVS 背光亮度并播放裸 LCD 开机画面 → 调用 <code>lv_port_init()</code> 初始化 LVGL 9 与 PSRAM 帧缓冲 → 在 <strong>Core 1</strong> 启动 <code>sensor_task</code> → 当前主任务（<strong>Core 0</strong>，16KB 栈）进入 4ms 节拍 <code>while(1)</code> 主循环。</li>
+      </ol>
+
+      <h3>2.2 FreeRTOS 多任务与核间分工</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>任务名</th>
+              <th>所在文件</th>
+              <th>绑核 / 优先级</th>
+              <th>核心职责</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>main</code> (LVGL 主循环)</td>
+              <td><code>main/Src/lcd_demo.c</code></td>
+              <td>Core 0 / Prio 1</td>
+              <td>睡眠模式拦截、延迟切页、<code>lv_tick_inc</code> + <code>lv_timer_handler</code>、40ms 计步与抬腕亮屏、物理按键、4ms 轮询 CST816 手势</td>
+            </tr>
+            <tr>
+              <td><code>sensor</code></td>
+              <td><code>main/Src/lcd_demo.c</code></td>
+              <td>Core 1 / Prio 5</td>
+              <td>空闲时每 2s 读 AHT20；测量态下读 MAX30102 FIFO 喂 PPG 算法、自动增益、提前收尾判定、收尾落 NVS 与蜂鸣</td>
+            </tr>
+            <tr>
+              <td><code>fall</code></td>
+              <td><code>main/Src/fall_detect.c</code></td>
+              <td>Core 1 / Prio 3</td>
+              <td>50Hz（20ms）采样 MPU6050，运行“自由落体 → 落地冲击 → 冲击后静止”三段状态机</td>
+            </tr>
+            <tr>
+              <td><code>iot_report</code></td>
+              <td><code>main/Src/iot_cloud.c</code></td>
+              <td>任意核 / Prio 5</td>
+              <td>等待 WiFi/IP → SNTP 校时回写 RTC → 建立 MQTT → 周期上报（默认 5s，可配 5~300s）与离线补传队列</td>
+            </tr>
+            <tr>
+              <td><code>httpd</code></td>
+              <td><code>main/Src/web_up.c</code></td>
+              <td>任意核 / Prio 1</td>
+              <td>80 端口本地 HTTP 服务（16KB 栈），特意降优先级到 1 与 UI 轮流跑，防止上传壁纸时卡死界面</td>
+            </tr>
+            <tr>
+              <td>短生命周期异步任务</td>
+              <td>各业务模块</td>
+              <td>Prio 2 ~ 5</td>
+              <td><code>ota_check</code> / <code>ota_upgrade</code>、<code>wx_fetch</code>、<code>tv_pipe</code>、<code>wp_dl</code>、<code>music</code>、<code>wifiscan</code>、<code>meas_beep</code>、<code>fall_beep</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout callout-info">
+        <strong>关键线程安全规范：</strong>全工程<strong>严禁跨线程调用 LVGL API</strong>。所有后台任务（传感器、MQTT、OTA、天气、跌倒）只更新共享状态/标志位，由 Core 0 主循环中的 <code>lv_ui_refresh_all()</code> 或 LVGL 定时器轮询刷新 UI。
+      </div>
+    </section>
+
+    <!-- Section 3 -->
+    <section id="s3">
+      <h2><span class="num">3</span>硬件接口与存储分区布局</h2>
+
+      <div class="grid-2">
+        <div class="card">
+          <h4>硬件总线与引脚分配</h4>
+          <ul>
+            <li><strong>主 I2C0（100kHz，Mutex 保护）</strong>：<code>SCL=GPIO4</code>, <code>SDA=GPIO5</code>，挂载 <strong>CST816</strong>(<code>0x15</code>)、<strong>MAX30102</strong>(<code>0x57</code>)、<strong>AHT20</strong>、<strong>MPU6050</strong>。</li>
+            <li><strong>独立 I2C（RTC 专用）</strong>：<code>SCL=GPIO10</code>, <code>SDA=GPIO11</code>，挂载 <strong>RX8130CE</strong>(<code>0x32</code>)。</li>
+            <li><strong>ST7789 SPI 屏（240×280, +20 偏移）</strong>：<code>SCK=40</code>, <code>MOSI=41</code>, <code>CS=39</code>, <code>DC=38</code>, <code>RES=9</code>, <code>BLK=14</code>(LEDC PWM)。</li>
+            <li><strong>其他外设</strong>：按键 1=<code>GPIO1</code>、按键 2=<code>GPIO2</code>、无源蜂鸣器=<code>GPIO15</code>(2500Hz)、电池 ADC=<code>GPIO7</code>、触摸复位=<code>GPIO47</code> / INT=<code>GPIO21</code>。</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>8MB PSRAM &amp; NVS 用途</h4>
+          <ul>
+            <li><strong>PSRAM 分配</strong>：LVGL 全屏帧缓冲（<code>lv_port.c</code>）、小电视横屏旋转缓冲（<code>s_rot_buf</code>）、小电视双缓冲 JPEG+RGB565（~364KB，16 字节对齐）、壁纸上传缓冲。</li>
+            <li><strong>NVS 命名空间</strong>：配置与历史分散在 <code>alert</code>（11 项阈值）、<code>fall</code>、<code>steps</code>（今日步数 + 8 天环形历史）、<code>health</code>（平滑/上下限/最后体征）、<code>wifi</code>（5 组槽位）、<code>iotcfg</code>、<code>disp</code>、<code>sed</code>、<code>tvcfg</code>、<code>wx</code>。</li>
+          </ul>
+        </div>
+      </div>
+
+      <h3>16MB Flash 分区表（<code>partitions.csv</code>）</h3>
+      <div class="part-bar">
+        <div class="part-seg" style="width: 4%; background: #475569;" title="nvs + phy + otadata">系统</div>
+        <div class="part-seg" style="width: 37%; background: #0284c7;">ota_0 (6MB App A)</div>
+        <div class="part-seg" style="width: 37%; background: #0369a1;">ota_1 (6MB App B)</div>
+        <div class="part-seg" style="width: 22%; background: #7c3aed;">storage (SPIFFS 3.875MB)</div>
+      </div>
+      <p style="font-size: 13px; color: var(--muted);">
+        因 GUI Guider 包含大量 240×280 全屏背景图和字库，App 分区给到 6MB 并启用 <code>CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y</code>；<code>storage</code> 存放出厂/用户上传的 <code>/spiffs/wp.bin</code> 与 <code>/spiffs/tv*.bin</code>。
+      </p>
+    </section>
+
+    <!-- Section 4 -->
+    <section id="s4">
+      <h2><span class="num">4</span>核心功能全链路追踪</h2>
+
+      <div class="flow">
+        <div class="flow-title"><span class="badge b-blue">链路 A</span> 用户滑动切到“心率页”并点击“开始检测”</div>
+        <ol>
+          <li><strong>手势识别：</strong>Core 0 主循环每 4ms 轮询 <code>CST816_ReadReg(GestureID)</code> → 变化沿触发 <code>lv_ui_handle_gesture()</code> → <code>nav_to()</code> 卸载旧页、调用 <code>setup_scr_xinlv()</code> 构建心率页并打事件/冒泡补丁。</li>
+          <li><strong>触发测量：</strong>点击“开始”按钮 → LVGL 回调设置 <code>Health_SetMeasTarget(MEAS_TARGET_HR)</code>、<code>g_health.measuring = true</code>、<code>UI_SetPage(PAGE_HR_SPO2)</code>。</li>
+          <li><strong>后台采集与算法（Core 1）：</strong><code>sensor_task</code> 唤醒 MAX30102 → 每 20ms 读 FIFO 喂入 <code>Health_FeedPPG()</code> → 达到步长后调用 <code>Health_CalcHrSpo2Live()</code>（去直流 → 归一化 → 滑动平滑 → 自相关/峰检测 → 中值环 + EMA）更新全局 <code>g_health</code>。</li>
+          <li><strong>提示与上云：</strong>首次出数触发异步 <code>meas_beep(false)</code>，并调 <code>IOT_Cloud_Report_Now()</code> 立刻唤醒 <code>iot_report_task</code> 上报；超阈值时触发 <code>Buzzer_CheckAlertFor()</code> 报警。</li>
+          <li><strong>UI 渲染（Core 0）：</strong>主循环调用 <code>lv_ui_refresh_all()</code> 读取 <code>g_health</code> 更新标签 → <code>lv_timer_handler()</code> 合成脏区 → <code>disp_flush()</code> 经 SPI 刷屏。</li>
+        </ol>
+      </div>
+
+      <div class="flow">
+        <div class="flow-title"><span class="badge b-green">链路 B</span> 网页远程修改“心率报警上限”</div>
+        <ol>
+          <li>浏览器（<code>web/index.html</code>）读取 <code>web/config.js</code> 中的 <code>pid</code> / <code>key</code>，签名调用 OneNET <code>set-device-property</code> HTTPS 接口。</li>
+          <li>OneNET 通过 MQTT 向 <code>$sys/{pid}/{dev}/thing/property/set</code> 下发 JSON 指令。</li>
+          <li><code>iot_cloud.c</code> 的 <code>mqtt_event_handler</code> 解析 JSON → 更新 <code>g_thresholds</code> 并 <code>Alert_Save()</code> 落盘 NVS → 回发 <code>set_reply</code> → 立即唤醒上报任务回传最新属性确认生效。</li>
+        </ol>
+      </div>
+
+      <div class="flow">
+        <div class="flow-title"><span class="badge b-purple">链路 C</span> 长按按键 2 进入“睡前低功耗模式”</div>
+        <ol>
+          <li>主循环 <code>Button_GetEvent()</code> 返回 <code>BTN_BACK_LONG</code> → 弹窗确认 → 调用 <code>power_mode.c</code> 的 <code>PWR_SleepModeEnter()</code>。</li>
+          <li>依次执行：背光归零 + LCD <code>Sleep In</code> → 关闭 WiFi 射频 → <code>esp_pm_configure(80/40MHz, light_sleep=true)</code> → 若睡眠秒表在跑，MPU6050 切为 20Hz 仅加速度监视模式并启动 <code>SLEEPSTAGE_Start()</code>。</li>
+          <li>睡眠态下 <code>sensor_task</code> 挂起（500ms 空转），主循环降频为 100ms 仅轮询按键与 1Hz 姿态采样，其余时间进入 Light Sleep；任意按键按下即 <code>PWR_SleepModeExit()</code> 逆向恢复。</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- Section 5 -->
+    <section id="s5">
+      <h2><span class="num">5</span>核心代码地图（以后修改从哪下手？）</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>开发/修改需求</th>
+              <th>核心入口文件</th>
+              <th>关键注意事项</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>换 OneNET 账号 / 烧录新表</td>
+              <td><code>main/Inc/device_config.h</code><br><code>web/config.js</code></td>
+              <td>全工程唯一需要填凭据的两处（注意区分产品 accessKey 与设备密钥）</td>
+            </tr>
+            <tr>
+              <td>发新版本 / OTA 版本号</td>
+              <td><code>CMakeLists.txt</code></td>
+              <td>唯一版本源 <code>PROJECT_VER</code>，代码内统一用 <code>OTA_CurrentVersion()</code> 读取</td>
+            </tr>
+            <tr>
+              <td>改页面交互、手势、弹窗、二级页</td>
+              <td><code>main/Src/lv_ui_guider.c</code></td>
+              <td>约 6504 行，几乎全部真实 UI 业务逻辑与 GUI Guider 补丁都在此处</td>
+            </tr>
+            <tr>
+              <td>改心率/血氧算法、平滑、佩戴门槛</td>
+              <td><code>main/Src/health.c</code></td>
+              <td>含接触判断、自相关、中值环、EMA、步数跨天归档</td>
+            </tr>
+            <tr>
+              <td>改测量时长、自动增益、提前收尾</td>
+              <td><code>main/Src/lcd_demo.c</code></td>
+              <td>位于 <code>sensor_task</code> 顶部宏定义与采集循环内</td>
+            </tr>
+            <tr>
+              <td>新增云端上报 / 下发属性</td>
+              <td><code>onenet_thingmodel.json</code><br><code>main/Src/iot_cloud.c</code> + <code>web/</code></td>
+              <td>物模型、固件、网页三端的字段标识符必须严格一致</td>
+            </tr>
+            <tr>
+              <td>新增局域网 HTTP 接口</td>
+              <td><code>main/Src/web_up.c</code></td>
+              <td>在 <code>WebUp_Start()</code> 注册 URI，必须同步为跨域接口注册 <code>HTTP_OPTIONS</code></td>
+            </tr>
+            <tr>
+              <td>制作壁纸 / 小电视素材</td>
+              <td><code>tool/*.py</code></td>
+              <td>Python 工具链：MP4→MJPEG <code>.bin</code>、批量生成 Web 壁纸库</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="font-size: 13.5px; color: var(--muted);">💡 提示：仓库根目录自带详尽的 <code>AI_Read.md</code>（含调参表与踩坑年表），二次开发前建议结合查阅。</p>
+    </section>
+
+    <!-- Section 6 -->
+    <section id="s6">
+      <h2><span class="num">6</span>代码审查视角：安全修改区 vs 高风险红线</h2>
+
+      <div class="callout callout-ok">
+        <strong>✅ 相对安全、适合二次开发的区域：</strong>
+        <ul>
+          <li>算法与业务参数：<code>health.c</code> 滤波参数、<code>fall_detect.c</code> 三段判据、<code>lcd_demo.c</code> 测量时长、<code>web_up.c</code> 新增 HTTP 路由、<code>iot_cloud.c</code> 新增上报字段。</li>
+          <li>Web 端看板：<code>web/</code> 全是原生 HTML/JS，无构建流程，改完刷新浏览器即生效。</li>
+          <li>中文字库增补：沿用 <code>main/Src/lv_font_zi*.c</code> 模式，用根目录 <code>ZiTiQuanWeiJunHeiW22.ttf</code> 按需生成小字库并声明，避免缺字变方块。</li>
+        </ul>
+      </div>
+
+      <div class="callout callout-danger">
+        <strong>⚠️ 高风险红线（修改前务必三思）：</strong>
+        <ol>
+          <li><strong>勿手改 <code>main/guider_ui/generated/</code>：</strong>重新导出会被覆盖；若用 GUI Guider 重导，其默认的 GESTURE 切屏必须置空，否则与 <code>nav_to()</code> 冲突导致双重切页/野指针崩溃。</li>
+          <li><strong>LVGL 64KB 内部堆与栈红线：</strong>严禁对控件使用 <code>lv_obj_set_style_transform_rotation</code>（曾导致 TLSF 堆写坏死循环重启）；不要缩小主任务 16KB 栈；不要在 LVGL 回调里同步删除当前 screen（必须走 <code>UI_RequestSetPage</code> 延迟切页）。</li>
+          <li><strong>烧录命令区分（防洗盘）：</strong>改代码更新固件请用 <code>idf.py app-flash</code>；<strong>不要随手 <code>idf.py flash</code></strong>，因为 <code>FLASH_IN_PROJECT</code> 会重写 <code>storage</code> 分区，清空用户壁纸与小电视列表。</li>
+          <li><strong>WiFi 事件回调禁区：</strong>绝不能在 WiFi 回调里直接调用 <code>esp_wifi_stop()</code>，必须像 <code>wifi_off_task</code> 一样起独立任务异步关闭，否则易死锁。</li>
+          <li><strong>OTA HTTP 开关：</strong><code>CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP=y</code> 不可关闭，OneNET <code>fuse-ota</code> 走明文 HTTP 下载。</li>
+        </ol>
+      </div>
+
+      <div class="callout callout-warn">
+        <strong>🔍 架构技术债与权衡点（审查建议）：</strong>
+        <ul>
+          <li><strong>巨型胶水文件：</strong><code>lv_ui_guider.c</code>（6500+ 行）耦合了几乎全部 UI 状态机，修改息屏/唤醒/弹窗逻辑时容易产生副作用，后续建议按页面拆分。</li>
+          <li><strong>新旧 UI 路由并存：</strong><code>ui.c</code> 是早期状态机遗留，真机滑动切页实际走 <code>lv_ui_guider.c</code> 的 <code>nav_to()</code>，但 <code>sensor_task</code> 仍读 <code>UI_GetPage()</code>，改页面流程时需注意两端同步。</li>
+          <li><strong>密钥安全边界：</strong><code>web/config.js</code> 在浏览器暴露产品级 <code>accessKey</code>，适合个人/教研演示；若商用需加后端代理鉴权并将 MQTT 升级为 8883 TLS。</li>
+          <li><strong>严格编译选项：</strong>工程开启 <code>-O2</code> + <code>-Werror</code>，<code>snprintf</code> 潜在截断或 <code>strncpy</code> 都会直接编译失败（参考 <code>iot_cloud.c</code> 的 <code>copy_cstr</code>）。</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Section 7 -->
+    <section id="s7">
+      <h2><span class="num">7</span>常见问题排查速查表</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>故障现象</th>
+              <th>常见根因</th>
+              <th>排查第一步</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>编译报 <code>format-truncation</code> / <code>stringop-truncation</code></td>
+              <td><code>-O2</code> + <code>-Werror</code> 静态检查触发</td>
+              <td>加大目标 buffer 或改用安全拷贝函数，不要降优化等级</td>
+            </tr>
+            <tr>
+              <td>点按钮 / 切页直接重启（Guru Meditation / WDT）</td>
+              <td>① 后台线程调了 LVGL；② 回调内同步删 screen；③ LVGL 64KB 堆耗尽</td>
+              <td>看串口 Backtrace 落在哪个任务与函数</td>
+            </tr>
+            <tr>
+              <td>多个传感器同时无响应 / I2C 超时</td>
+              <td>主 I2C0（GPIO4/5）上某个从机挂死拉低总线</td>
+              <td>查看开机 <code>HW_I2C_ProbeDevice</code> 探测日志</td>
+            </tr>
+            <tr>
+              <td>心率 / 血氧一直显示“加载中”</td>
+              <td>未贴紧、环境光干扰、LED 过亮饱和或 AC 信号过弱</td>
+              <td>看串口 <code>HEALTH</code> 日志中的 <code>reason=</code>（如 <code>dc_too_low</code> / <code>ppg_too_flat</code>）</td>
+            </tr>
+            <tr>
+              <td>OTA 查不到任务或报鉴权失败</td>
+              <td>SNTP 未校时、填错密钥类型或版本号不低于云端</td>
+              <td>确认 <code>time(NULL) &gt; 1600000000</code>、用的是产品 <code>accessKey</code>、检查 <code>CMakeLists.txt</code> 的 <code>PROJECT_VER</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+</body>
+</html>

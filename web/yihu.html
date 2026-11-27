@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>颐护智联 · AI 多模态康养监测与智能联动平台</title>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --card: #131c31;
+      --card-2: #192540;
+      --border: #263554;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --blue: #38bdf8;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --red: #f87171;
+      --purple: #a78bfa;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 18, 32, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand h1 { margin: 0; font-size: 18px; color: #fff; }
+    .brand span { font-size: 12px; color: var(--muted); }
+    .status-pills { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .pill {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .dot.on { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .dot.warn { background: var(--amber); }
+    .dot.err { background: var(--red); box-shadow: 0 0 8px var(--red); }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: #fff;
+      padding: 7px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn:hover { border-color: var(--blue); color: var(--blue); }
+    .btn-primary { background: #0284c7; border-color: #0284c7; color: #fff; }
+    .btn-primary:hover { background: #0369a1; color: #fff; }
+    .btn-danger { background: #dc2626; border-color: #dc2626; color: #fff; }
+    .btn-danger:hover { background: #b91c1c; color: #fff; }
+    .btn-green { background: #059669; border-color: #059669; color: #fff; }
+    .btn-green:hover { background: #047857; color: #fff; }
+    .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 18px 20px 60px;
+    }
+    body.mobile-mode .container { max-width: 440px; padding: 14px 12px 70px; }
+
+    /* Emergency Banner */
+    #alertBanner {
+      display: none;
+      background: linear-gradient(135deg, rgba(220, 38, 38, 0.25), rgba(153, 27, 27, 0.35));
+      border: 1px solid var(--red);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      margin-bottom: 16px;
+      animation: pulse 1.8s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(248, 113, 113, 0.35); }
+      50% { box-shadow: 0 0 0 8px rgba(248, 113, 113, 0); }
+    }
+    .alert-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .alert-title { font-size: 16px; font-weight: 700; color: #fecaca; }
+    .alert-desc { font-size: 13.5px; margin: 8px 0 12px; color: #fff; }
+    .alert-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    /* Grid Layouts */
+    .grid-main {
+      display: grid;
+      grid-template-columns: 1.55fr 1fr;
+      gap: 16px;
+    }
+    body.mobile-mode .grid-main { grid-template-columns: 1fr; }
+    @media (max-width: 960px) { .grid-main { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      margin-bottom: 16px;
+    }
+    .card-hd {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      gap: 8px;
+    }
+    .card-hd h2 { margin: 0; font-size: 15px; color: #fff; }
+    .card-hd small { color: var(--muted); font-size: 12px; }
+
+    /* Metrics */
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    body.mobile-mode .metrics { grid-template-columns: repeat(2, 1fr); }
+    @media (max-width: 600px) { .metrics { grid-template-columns: repeat(2, 1fr); } }
+    .m-box {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .m-lbl { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+    .m-val { font-size: 24px; font-weight: 700; color: #fff; margin-top: 6px; }
+    .m-unit { font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 4px; }
+
+    /* Chart */
+    .chart-wrap {
+      background: #0d1526;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-top: 12px;
+    }
+    svg.trend { width: 100%; height: 150px; display: block; }
+
+    /* Devices */
+    .dev-row {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .dev-meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .tag {
+      display: inline-block;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-right: 4px;
+    }
+    .tag-ok { background: rgba(52,211,153,0.16); color: var(--green); }
+    .tag-err { background: rgba(248,113,113,0.16); color: var(--red); }
+    .tag-warn { background: rgba(251,191,36,0.16); color: var(--amber); }
+    .tag-blue { background: rgba(56,189,248,0.16); color: var(--blue); }
+
+    /* Events & Timeline */
+    .evt-item {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .evt-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .evt-summary { font-size: 13px; color: #f1f5f9; margin: 6px 0; }
+    .timeline {
+      margin: 8px 0 0;
+      padding-left: 16px;
+      border-left: 2px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .timeline div { margin-bottom: 5px; }
+    .timeline strong { color: #cbd5e1; }
+
+    /* Forms */
+    .form-row { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+    input {
+      background: #0d1526;
+      border: 1px solid var(--border);
+      color: #fff;
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 13px;
+      flex: 1;
+      min-width: 100px;
+    }
+    .ai-box {
+      background: linear-gradient(135deg, rgba(56,189,248,0.08), rgba(167,139,250,0.08));
+      border: 1px solid rgba(56,189,248,0.28);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 13px;
+      line-height: 1.65;
+    }
+    .ai-box ul { margin: 8px 0; padding-left: 18px; }
+    .disclaimer { font-size: 11.5px; color: var(--muted); margin-top: 8px; }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #0284c7;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      display: none;
+      z-index: 99;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <div>
+        <h1>颐护智联 · AI 多模态康养监测与智能联动</h1>
+        <span>局域网 EMQX + FastAPI 实时引擎 · 长者档案：张爷爷 (74岁·独居)</span>
+      </div>
+    </div>
+    <div class="status-pills">
+      <span class="pill"><i class="dot" id="wsDot"></i><span id="wsTxt">WS 连接中</span></span>
+      <span class="pill"><i class="dot" id="mqttDot"></i><span id="mqttTxt">EMQX 检查中</span></span>
+      <button class="btn btn-sm" id="modeBtn" onclick="toggleMode()">📱 切换移动端视角</button>
+      <button class="btn btn-danger btn-sm" onclick="simulateFall()">🚨 演练疑似跌倒闭环</button>
+    </div>
+  </div>
+
+  <div class="container">
+    <!-- 紧急告警横幅 -->
+    <div id="alertBanner">
+      <div class="alert-head">
+        <div class="alert-title" id="abTitle">🚨 紧急预警：检测到疑似跌倒</div>
+        <span class="tag tag-ok" id="abGwAck">家庭网关：等待回执</span>
+      </div>
+      <div class="alert-desc" id="abDesc"></div>
+      <div class="alert-actions">
+        <button class="btn btn-primary btn-sm" onclick="handleActiveEvent('contacted')">📞 标记已联系长者</button>
+        <button class="btn btn-green btn-sm" onclick="handleActiveEvent('resolved')">✅ 已处理并关闭家庭警灯</button>
+        <button class="btn btn-sm" onclick="handleActiveEvent('false_alarm')">误报取消并消警</button>
+      </div>
+    </div>
+
+    <div class="grid-main">
+      <!-- 左侧：实时体征 + 趋势基线 + AI 观察报告 -->
+      <div>
+        <div class="card">
+          <div class="card-hd">
+            <h2>实时生理与活动观测（ESP32-S3 腕表）</h2>
+            <small id="lastSeenTxt">等待数据上报…</small>
+          </div>
+          <div class="metrics">
+            <div class="m-box"><div class="m-lbl"><span>心率</span><span>MAX30102</span></div><div class="m-val" id="mHr">--<span class="m-unit">BPM</span></div></div>
+            <div class="m-box"><div class="m-lbl"><span>血氧</span><span>MAX30102</span></div><div class="m-val" id="mSpo2">--<span class="m-unit">%</span></div></div>
+            <div class="m-box"><div class="m-lbl"><span>体表温度</span><span>AHT20</span></div><div class="m-val" id="mTemp">--<span class="m-unit">℃</span></div></div>
+            <div class="m-box"><div class="m-lbl"><span>今日步数</span><span>MPU6050</span></div><div class="m-val" id="mSteps">--<span class="m-unit">步</span></div></div>
+            <div class="m-box"><div class="m-lbl"><span>深睡 / 睡眠</span><span>姿态分期</span></div><div class="m-val" id="mSleep">--<span class="m-unit">min</span></div></div>
+            <div class="m-box"><div class="m-lbl"><span>腕表电量</span><span>ADC</span></div><div class="m-val" id="mBat">--<span class="m-unit">%</span></div></div>
+          </div>
+
+          <div class="chart-wrap">
+            <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:6px;">
+              <span>心率时序趋势（虚线带 = AI 个人 7 天基线区间）</span>
+              <span id="baseRangeTxt">基线加载中…</span>
+            </div>
+            <svg class="trend" id="hrChart" viewBox="0 0 600 150"></svg>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <h2>🧠 AI 健康趋势分析与康养观察报告</h2>
+            <div>
+              <button class="btn btn-sm" onclick="loadReport('daily')">日报</button>
+              <button class="btn btn-sm" onclick="loadReport('weekly')">周报</button>
+            </div>
+          </div>
+          <div class="ai-box" id="aiReportBox">正在分析个人基线与近期记录…</div>
+        </div>
+      </div>
+
+      <!-- 右侧：事件工单闭环 + 双硬件自检 + 远程关怀控制 -->
+      <div>
+        <div class="card">
+          <div class="card-hd">
+            <h2>📋 异常事件工单与全链路时间线</h2>
+            <small id="evtCountTxt">0 条记录</small>
+          </div>
+          <div id="eventList"><div style="color:var(--muted);font-size:13px;">暂无异常事件，系统平稳守护中。</div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <h2>🔌 双硬件在线状态与传感器自检</h2>
+            <button class="btn btn-sm" onclick="sendGatewaySelfTest()">家庭网关自检</button>
+          </div>
+          <div id="deviceList"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <h2>💬 家属远程关怀与阈值下发</h2>
+            <small>经 EMQX 直达腕表</small>
+          </div>
+          <div class="form-row">
+            <input id="msgInput" placeholder="输入大字提醒，如：爷爷记得按时吃降压药" />
+            <button class="btn btn-primary" onclick="pushCareMsg()">推送到腕表</button>
+          </div>
+          <div class="form-row">
+            <input id="thrHrHigh" type="number" placeholder="心率上限(120)" value="120" />
+            <input id="thrSpo2Low" type="number" placeholder="血氧下限(92)" value="92" />
+            <button class="btn" onclick="saveThresholds()">下发阈值</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const WATCH_ID = 'ESP32S3Watch';
+    const GW_ID = 'GW-HOME-01';
+    let activeEventId = null;
+    let mobileMode = false;
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      setTimeout(() => el.style.display = 'none', 2600);
+    }
+
+    function toggleMode() {
+      mobileMode = !mobileMode;
+      document.body.classList.toggle('mobile-mode', mobileMode);
+      document.getElementById('modeBtn').textContent = mobileMode ? '🖥️ 切换大屏驾驶舱' : '📱 切换移动端视角';
+    }
+
+    function fmtTime(ms) {
+      if (!ms) return '--';
+      const d = new Date(ms);
+      return d.toLocaleTimeString('zh-CN', { hour12: false });
+    }
+
+    function renderWatch(w) {
+      if (!w) return;
+      const d = w.latest || {};
+      document.getElementById('mHr').innerHTML = `${d.heart_rate ?? '--'}<span class="m-unit">BPM</span>`;
+      document.getElementById('mSpo2').innerHTML = `${d.spo2 ?? '--'}<span class="m-unit">%</span>`;
+      document.getElementById('mTemp').innerHTML = `${d.body_temp != null ? Number(d.body_temp).toFixed(1) : '--'}<span class="m-unit">℃</span>`;
+      document.getElementById('mSteps').innerHTML = `${d.step_count ?? '--'}<span class="m-unit">步</span>`;
+      document.getElementById('mSleep').innerHTML = `${d.deep_sleep_minutes ?? '--'}/${d.sleep_minutes ?? '--'}<span class="m-unit">m</span>`;
+      document.getElementById('mBat').innerHTML = `${w.battery ?? d.battery_percent ?? '--'}<span class="m-unit">%</span>`;
+      document.getElementById('lastSeenTxt').textContent = w.last_seen_at ? `最近上报 ${fmtTime(w.last_seen_at)}` : '等待实时上报（已加载历史基线）';
+      if (w.thresholds) {
+        if (w.thresholds.hr_high) document.getElementById('thrHrHigh').value = w.thresholds.hr_high;
+        if (w.thresholds.spo2_low) document.getElementById('thrSpo2Low').value = w.thresholds.spo2_low;
+      }
+    }
+
+    function renderDevices(devices) {
+      const box = document.getElementById('deviceList');
+      box.innerHTML = (devices || []).map(dev => {
+        const sHtml = Object.entries(dev.sensors || {}).map(([k, v]) =>
+          `<span class="tag ${v ? 'tag-ok' : 'tag-err'}">${k}:${v ? '正常' : '掉线'}</span>`
+        ).join('');
+        return `
+          <div class="dev-row">
+            <div>
+              <strong>${dev.dev_type === 'watch' ? '⌚' : '🚨'} ${dev.name}</strong>
+              <span class="tag ${dev.online ? 'tag-ok' : 'tag-warn'}">${dev.online ? '在线' : '离线/待连'}</span>
+              <div class="dev-meta">ID: ${dev.dev_id} · 固件 v${dev.fw_version || '-'} · 电量 ${dev.battery}%</div>
+              <div style="margin-top:6px;">${sHtml}</div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function renderEvents(events) {
+      document.getElementById('evtCountTxt').textContent = `${events.length} 条记录`;
+      const pending = events.find(e => e.status === 'pending' || e.status === 'contacted');
+      const banner = document.getElementById('alertBanner');
+      if (pending) {
+        activeEventId = pending.event_id;
+        banner.style.display = 'block';
+        document.getElementById('abTitle').textContent = `🚨 ${pending.elder_name} · ${pending.event_type === 'fall_suspected' ? '疑似跌倒预警' : pending.event_type}`;
+        document.getElementById('abDesc').textContent = `${pending.summary}（工单号：${pending.event_id}）`;
+        const ackMap = { none: '未联动', sent: '已下发声光指令…', executed: '✅ 家庭终端已声光报警', cleared: '已消警' };
+        document.getElementById('abGwAck').textContent = `家庭网关：${ackMap[pending.gateway_ack] || pending.gateway_ack}`;
+      } else {
+        activeEventId = null;
+        banner.style.display = 'none';
+      }
+
+      const list = document.getElementById('eventList');
+      if (!events.length) {
+        list.innerHTML = '<div style="color:var(--muted);font-size:13px;">暂无异常事件，系统平稳守护中。</div>';
+        return;
+      }
+      const stMap = { pending: ['待确认', 'tag-err'], contacted: ['已联系', 'tag-warn'], resolved: ['已处理', 'tag-ok'], archived: ['已归档', 'tag-blue'], false_alarm: ['已取消误报', 'tag-blue'] };
+      list.innerHTML = events.slice(0, 6).map(e => {
+        const [stText, stCls] = stMap[e.status] || [e.status, 'tag-blue'];
+        const tl = (e.timeline || []).map(t => `<div><strong>${fmtTime(t.ts)}</strong> [${t.actor}] ${t.step_name} ${t.detail ? '— ' + t.detail : ''}</div>`).join('');
+        return `
+          <div class="evt-item">
+            <div class="evt-top">
+              <strong>${e.event_id}</strong>
+              <div>
+                <span class="tag tag-blue">网关:${e.gateway_ack}</span>
+                <span class="tag ${stCls}">${stText}</span>
+              </div>
+            </div>
+            <div class="evt-summary">${e.summary}</div>
+            <div class="timeline">${tl}</div>
+          </div>`;
+      }).join('');
+    }
+
+    function renderChart(records, baseline) {
+      const svg = document.getElementById('hrChart');
+      const hrs = (records || []).map(r => r.heart_rate).filter(v => v > 0);
+      if (!hrs.length) {
+        svg.innerHTML = '<text x="20" y="80" fill="#94a3b8" font-size="13">暂无心率历史数据</text>';
+        return;
+      }
+      const hrB = baseline?.heart_rate || { low: 55, high: 95, mean: 74 };
+      document.getElementById('baseRangeTxt').textContent = `个人基线 ${hrB.low} ~ ${hrB.high} BPM (均值 ${hrB.mean})`;
+
+      const minY = Math.min(45, ...hrs, hrB.low) - 5;
+      const maxY = Math.max(125, ...hrs, hrB.high) + 5;
+      const W = 600, H = 150, pad = 16;
+      const mapY = v => H - pad - ((v - minY) / (maxY - minY)) * (H - pad * 2);
+      const stepX = hrs.length > 1 ? (W - pad * 2) / (hrs.length - 1) : 0;
+      const pts = hrs.map((v, i) => `${(pad + i * stepX).toFixed(1)},${mapY(v).toFixed(1)}`).join(' ');
+
+      const yHi = mapY(hrB.high), yLo = mapY(hrB.low);
+      svg.innerHTML = `
+        <rect x="${pad}" y="${yHi}" width="${W - pad * 2}" height="${Math.max(4, yLo - yHi)}" fill="rgba(52,211,153,0.12)" />
+        <line x1="${pad}" y1="${yHi}" x2="${W - pad}" y2="${yHi}" stroke="#34d399" stroke-dasharray="4 4" stroke-opacity="0.6" />
+        <line x1="${pad}" y1="${yLo}" x2="${W - pad}" y2="${yLo}" stroke="#34d399" stroke-dasharray="4 4" stroke-opacity="0.6" />
+        <polyline fill="none" stroke="#38bdf8" stroke-width="2.5" points="${pts}" />
+        ${hrs.map((v, i) => `<circle cx="${(pad + i * stepX).toFixed(1)}" cy="${mapY(v).toFixed(1)}" r="3.2" fill="${v > hrB.high ? '#f87171' : '#38bdf8'}" />`).join('')}
+      `;
+    }
+
+    async function loadAll() {
+      const [ov, tel, base] = await Promise.all([
+        fetch('/api/dashboard/overview').then(r => r.json()),
+        fetch(`/api/devices/${WATCH_ID}/telemetry?limit=30`).then(r => r.json()),
+        fetch(`/api/ai/baseline/${WATCH_ID}`).then(r => r.json()),
+      ]);
+      const mDot = document.getElementById('mqttDot');
+      mDot.className = 'dot ' + (ov.mqtt_connected ? 'on' : 'warn');
+      document.getElementById('mqttTxt').textContent = ov.mqtt_connected ? 'EMQX 已连接' : 'EMQX 未启动(HTTP可用)';
+      renderWatch(ov.watch);
+      renderDevices(ov.devices);
+      renderEvents(ov.recent_events || []);
+      renderChart(tel.records, base.baseline);
+    }
+
+    async function loadReport(period = 'daily') {
+      const r = await fetch(`/api/ai/report/${WATCH_ID}?period=${period}`).then(x => x.json());
+      document.getElementById('aiReportBox').innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong>${r.title}</strong>
+          <span class="tag ${r.risk_level === '平稳' ? 'tag-ok' : 'tag-warn'}">评估：${r.risk_level}</span>
+        </div>
+        <div style="margin-top:8px;">${r.summary}</div>
+        <ul>${(r.highlights || []).map(x => `<li>${x}</li>`).join('')}</ul>
+        <div style="color:#cbd5e1;"><strong>照护建议：</strong>${(r.suggestions || []).join('；')}</div>
+        <div class="disclaimer">${r.disclaimer}</div>
+      `;
+    }
+
+    async function simulateFall() {
+      await fetch('/api/events/simulate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dev_id: WATCH_ID, auto_gateway_ack: true })
+      });
+      toast('已触发【疑似跌倒】演练：家庭终端已联动并回执！');
+      loadAll();
+      loadReport('daily');
+    }
+
+    async function handleActiveEvent(status) {
+      if (!activeEventId) return;
+      const note = prompt('可选填写处置备注：', status === 'resolved' ? '已电话联系长者确认安全，关闭警灯' : '') || '';
+      await fetch(`/api/events/${activeEventId}/transition`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status, actor: '家属移动端', note, clear_gateway_alarm: true })
+      });
+      toast('工单状态已更新，并已向家庭网关下发消警指令');
+      loadAll();
+      loadReport('daily');
+    }
+
+    async function pushCareMsg() {
+      const msg = document.getElementById('msgInput').value.trim();
+      if (!msg) return toast('请先输入提醒文字');
+      await fetch(`/api/devices/${WATCH_ID}/cmd`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'push_msg', params: { message: msg } })
+      });
+      document.getElementById('msgInput').value = '';
+      toast('已下发关怀文字到腕表');
+    }
+
+    async function saveThresholds() {
+      const hr_high = Number(document.getElementById('thrHrHigh').value);
+      const spo2_low = Number(document.getElementById('thrSpo2Low').value);
+      await fetch(`/api/devices/${WATCH_ID}/cmd`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'set_threshold', params: { hr_high, spo2_low } })
+      });
+      toast(`已下发阈值：心率上限 ${hr_high}，血氧下限 ${spo2_low}%`);
+      loadAll();
+    }
+
+    async function sendGatewaySelfTest() {
+      await fetch(`/api/devices/${GW_ID}/cmd`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'self_test', params: { text: '远程自检声光测试' } })
+      });
+      toast('已向家庭应急终端发送声光自检指令');
+    }
+
+    function connectWs() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(`${proto}//${location.host}/ws/realtime`);
+      ws.onopen = () => {
+        document.getElementById('wsDot').className = 'dot on';
+        document.getElementById('wsTxt').textContent = 'WS 实时已连';
+      };
+      ws.onmessage = () => { loadAll(); };
+      ws.onclose = () => {
+        document.getElementById('wsDot').className = 'dot err';
+        document.getElementById('wsTxt').textContent = 'WS 重连中…';
+        setTimeout(connectWs, 2500);
+      };
+    }
+
+    loadAll();
+    loadReport('daily');
+    connectWs();
+  </script>
+</body>
+</html>

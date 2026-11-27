@@ -1,0 +1,53 @@
+# ============================================================================
+# 《颐护智联》后端统一配置文件 (config.yaml)
+# 优先级：环境变量 (YIHU_*) > 本 YAML 文件 > 代码内置默认值
+# ============================================================================
+
+server:
+  host: "0.0.0.0"
+  port: 8099
+  cors_origins:
+    - "*"
+
+database:
+  # 相对路径会基于 backend/ 目录解析
+  sqlite_path: "yihu_watch.db"
+
+mqtt:
+  host: "broker.emqx.io"
+  port: 1883
+  username: ""               # 本地 EMQX 开启匿名登录时留空
+  password: ""
+  client_id: "yihu-fastapi-backend"
+  keepalive: 60
+  # 兼容原有 ESP32-S3 腕表固件 OneJson Topic 的产品 ID
+  legacy_product_id: "watch"
+  # 颐护智联标准 Topic 前缀
+  topic_prefix: "yihu"
+
+devices:
+  default_watch:
+    dev_id: "ESP32S3Watch"
+    name: "自研智能腕表 1 号"
+    elder_name: "张爷爷 (74岁·独居)"
+    fw_version: "1.0.7"
+    paired_gateway_id: "GW-HOME-01"
+  default_gateway:
+    dev_id: "GW-HOME-01"
+    name: "家庭应急联动网关"
+    elder_name: "张爷爷卧室·应急终端"
+    fw_version: "1.0.0"
+
+thresholds:
+  hr_high: 120
+  hr_low: 50
+  spo2_low: 92
+  temp_high: 37.5
+  temp_low: 35.0
+  blank_sec: 15
+
+ai:
+  baseline_min_margin_bpm: 12.0   # 个人心率基线最小安全带宽（±BPM）
+  baseline_sigma: 2.0             # 偏离标准差倍数
+  spo2_warn_low: 94               # AI 趋势观察血氧提醒线
+  report_disclaimer: "声明：本报告基于自研腕表多传感器时序数据与个人基线统计生成，仅作居家康养观察与照护提醒，不构成任何医疗诊断或用药依据。"
