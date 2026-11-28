@@ -3,6 +3,7 @@
 > **🚀 新增《颐护智联》局域网 EMQX + FastAPI + 移动端/驾驶舱扩展**
 >
 > 本仓库现已同时支持 **局域网私有化部署（EMQX + Python FastAPI + AI 个人基线 + 家庭网关联动 + 移动端原型）**：
+> - 硬件原理图 / PCB / BOM 工程（嘉立创 EDA）：见 [`hardware/`](hardware/)（含 `原理图PCB.epro2` 与 `BOM.xlsx`）
 > - 软件侧后端与接口启动说明：见 [`backend/README.md`](backend/README.md)
 > - Uni-app 唯一移动端前端工程：见 [`app-uniapp/README.md`](app-uniapp/README.md)
 > - MQTT / REST / WebSocket 联调协议文档：见 [`docs/PROTOCOL_AND_API.md`](docs/PROTOCOL_AND_API.md)
