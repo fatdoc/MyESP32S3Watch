@@ -3,11 +3,10 @@
 > **🚀 新增《颐护智联》局域网 EMQX + FastAPI + 移动端/驾驶舱扩展**
 >
 > 本仓库现已同时支持 **局域网私有化部署（EMQX + Python FastAPI + AI 个人基线 + 家庭网关联动 + 移动端原型）**：
-> - 软件侧快速启动与架构说明：见 [`backend/README.md`](backend/README.md)
-> - Uni-app 正式移动端工程（可 HBuilderX 打包 APK）：见 [`app-uniapp/README.md`](app-uniapp/README.md)
+> - 软件侧后端与接口启动说明：见 [`backend/README.md`](backend/README.md)
+> - Uni-app 唯一移动端前端工程：见 [`app-uniapp/README.md`](app-uniapp/README.md)
 > - MQTT / REST / WebSocket 联调协议文档：见 [`docs/PROTOCOL_AND_API.md`](docs/PROTOCOL_AND_API.md)
 > - 工程级架构认知手册（HTML）：见 [`MyESP32S3Watch_Architecture.html`](MyESP32S3Watch_Architecture.html)
-> - 局域网移动端与大屏原型：启动后端后访问 `http://localhost:8099/yihu.html`
 >
 > 以下为原有 ESP32-S3 腕表硬件、固件编译与 OneNET 接入说明。
 

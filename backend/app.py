@@ -5,7 +5,6 @@ from typing import Any, Dict, List, Optional, Set
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import ai_engine
@@ -210,9 +209,21 @@ def api_ai_baseline(dev_id: str):
     return ai_engine.compute_personal_baseline(dev_id)
 
 
+class AiGenerateReq(BaseModel):
+    dev_id: str = DEFAULT_WATCH_ID
+    focus: str = "daily"  # daily | weekly | sleep | fall_review
+    question: str = ""
+
+
 @app.get("/api/ai/report/{dev_id}")
 def api_ai_report(dev_id: str, period: str = "daily"):
     return ai_engine.generate_care_report(dev_id, period=period)
+
+
+@app.post("/api/ai/generate")
+def api_ai_generate(req: AiGenerateReq):
+    """按专项主题与家属自定义问题，即时生成结构化 AI 康养报告。"""
+    return ai_engine.generate_custom_ai_report(req.dev_id, focus=req.focus, question=req.question)
 
 
 @app.websocket("/ws/realtime")
@@ -229,10 +240,15 @@ async def ws_realtime(ws: WebSocket):
         ws_manager.disconnect(ws)
 
 
-# 静态托管 web/ 目录，方便局域网手机浏览器直接访问移动端与大屏
-web_dir = PROJECT_ROOT / "web"
-if web_dir.exists():
-    app.mount("/", StaticFiles(directory=str(web_dir), html=True), name="web")
+@app.get("/")
+def api_root():
+    return {
+        "service": "颐护智联 · AI 多模态康养监测与智能联动后端",
+        "frontend": "app-uniapp (Uni-app Vue 3)",
+        "docs": "/docs",
+        "health": "/api/health",
+        "ws": "/ws/realtime",
+    }
 
 
 if __name__ == "__main__":

@@ -51,7 +51,13 @@ int  IOT_GetReportIntervalSec(void);
 void IOT_SetReportIntervalSec(int sec);
 bool IOT_Cloud_SetVitals(int sbp, int dbp, float blood_sugar_mmol); /* 手动页“上报”：保存血压/血糖并立即上报，之后一直沿用 */
 bool IOT_Cloud_IsConnected(void);    /* MQTT 会话已建立 */
-bool IOT_Publish_FallEvent(const char *stage, const char *summary); /* 《颐护智联》上报疑似跌倒/取消事件到 yihu/watch/<dev>/event */
+
+/* ------------------ 颐护智联联调：事件上报（模式 B） ------------------
+ * 目标 Topic：yihu/watch/{IOT_DEVICE_NAME}/event
+ * 只在 platform_config.h 的 IOT_USE_EMQX_BROKER=1 时真正发出，否则是空函数。 */
+void IOT_PublishEvent(const char *type, const char *stage,
+                      const char *severity, const char *evidence_json);
+void IOT_PublishFallEvent(float freefall_g, float impact_g, uint32_t still_ms);
 
 /* ------------------ WiFi 手动配置（5 槽位 + 扫描 + 手动连接） ------------------ */
 #define IOT_WIFI_SLOT_MAX  5          /* WiFi 配置槽位数（1~5） */

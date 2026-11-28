@@ -10,6 +10,7 @@ import db
 from config import (
     DEFAULT_GATEWAY_ID,
     DEFAULT_PRODUCT_ID,
+    DEFAULT_WATCH_ID,
     MQTT_CLIENT_ID,
     MQTT_HOST,
     MQTT_KEEPALIVE,
@@ -61,17 +62,20 @@ class MqttBridge:
         if reason_code == 0:
             self.connected = True
             logger.info("已连接到本地 EMQX (%s:%s)", MQTT_HOST, MQTT_PORT)
-            # 1) 订阅颐护智联标准 Topic（前缀由 config.yaml 的 mqtt.topic_prefix 控制）
+            # 1) 精准订阅本项目配置的腕表与家庭网关（防止在公共 broker.emqx.io 上吸入陌生人设备）
             p = MQTT_TOPIC_PREFIX
-            client.subscribe(f"{p}/watch/+/telemetry", qos=1)
-            client.subscribe(f"{p}/watch/+/event", qos=1)
-            client.subscribe(f"{p}/watch/+/ack", qos=1)
-            client.subscribe(f"{p}/gateway/+/ack", qos=1)
-            client.subscribe(f"{p}/gateway/+/event", qos=1)
-            client.subscribe(f"{p}/status/+", qos=1)
-            # 2) 兼容现有 ESP32-S3 腕表固件（无需改协议即可直接接入）
-            client.subscribe("$sys/+/+/thing/property/post", qos=1)
-            client.subscribe("$sys/+/+/thing/property/set_reply", qos=1)
+            w = DEFAULT_WATCH_ID
+            g = DEFAULT_GATEWAY_ID
+            client.subscribe(f"{p}/watch/{w}/telemetry", qos=1)
+            client.subscribe(f"{p}/watch/{w}/event", qos=1)
+            client.subscribe(f"{p}/watch/{w}/ack", qos=1)
+            client.subscribe(f"{p}/gateway/{g}/ack", qos=1)
+            client.subscribe(f"{p}/gateway/{g}/event", qos=1)
+            client.subscribe(f"{p}/status/{w}", qos=1)
+            client.subscribe(f"{p}/status/{g}", qos=1)
+            # 2) 兼容现有 ESP32-S3 腕表固件（精准匹配本产品与本设备）
+            client.subscribe(f"$sys/{DEFAULT_PRODUCT_ID}/{w}/thing/property/post", qos=1)
+            client.subscribe(f"$sys/{DEFAULT_PRODUCT_ID}/{w}/thing/property/set_reply", qos=1)
         else:
             logger.warning("EMQX 连接返回错误码: %s", reason_code)
 

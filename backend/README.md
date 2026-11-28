@@ -37,9 +37,7 @@ ESP32-S3 自研腕表 ──┐
 │   ├── config.yaml               # 统一 YAML 配置文件（服务/EMQX/设备/阈值/AI 参数）
 │   ├── config.py                 # YAML 配置加载器（支持环境变量覆盖）
 │   └── requirements.txt          # Python 依赖清单
-├── web/
-│   ├── yihu.html                 # 局域网版《颐护智联》移动端 + 康养驾驶舱双视角原型
-│   └── index.html                # 原有 OneNET 静态设备管理台（保留未改动）
+├── app-uniapp/                   # 唯一移动端前端工程（Uni-app Vue 3，含 3D 静态素材）
 └── MyESP32S3Watch_Architecture.html  # 固件与系统工程级架构认知手册
 ```
 
@@ -57,10 +55,10 @@ pip install -r backend/requirements.txt
 PYTHONPATH=backend python3 backend/app.py
 ```
 启动后访问：
-- **移动端 / 康养驾驶舱原型**：`http://localhost:8099/yihu.html`（右上角可一键切换「📱 移动端视角」和「🖥️ 康养驾驶舱」）
 - **Swagger 交互式 API 文档**：`http://localhost:8099/docs`
 - **当前生效配置检查**：`http://localhost:8099/api/config`
 - **WebSocket 实时推送**：`ws://localhost:8099/ws/realtime`
+- **前端运行方式**：使用 HBuilderX 导入 `app-uniapp/` 源码运行（或 `cd app-uniapp && npm install && npm run dev:h5`）。
 
 > 修改端口或 EMQX 地址，直接编辑 `backend/config.yaml` 后重启即可。
 

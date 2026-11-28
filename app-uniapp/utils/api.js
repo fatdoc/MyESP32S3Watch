@@ -56,7 +56,9 @@ export const api = {
   simulateFall: (devId = DEFAULT_WATCH_ID) =>
     request('/api/events/simulate', 'POST', { dev_id: devId, auto_gateway_ack: true }),
   baseline: (devId = DEFAULT_WATCH_ID) => request(`/api/ai/baseline/${devId}`),
-  report: (devId = DEFAULT_WATCH_ID, period = 'daily') => request(`/api/ai/report/${devId}?period=${period}`)
+  report: (devId = DEFAULT_WATCH_ID, period = 'daily') => request(`/api/ai/report/${devId}?period=${period}`),
+  generateAiReport: (focus = 'daily', question = '', devId = DEFAULT_WATCH_ID) =>
+    request('/api/ai/generate', 'POST', { dev_id: devId, focus, question })
 }
 
 export function fmtTime(ms) {

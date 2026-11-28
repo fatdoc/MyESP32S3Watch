@@ -15,43 +15,51 @@
     {
       "path": "pages/report/report",
       "style": {
-        "navigationBarTitleText": "AI 趋势与观察报告"
+        "navigationBarTitleText": "AI 趋势与报告"
       }
     },
     {
       "path": "pages/devices/devices",
       "style": {
-        "navigationBarTitleText": "设备自检与远程关怀"
+        "navigationBarTitleText": "设备与远程关怀"
       }
     }
   ],
   "globalStyle": {
-    "navigationBarTextStyle": "white",
+    "navigationBarTextStyle": "black",
     "navigationBarTitleText": "颐护智联",
-    "navigationBarBackgroundColor": "#0F172A",
-    "backgroundColor": "#0B1220"
+    "navigationBarBackgroundColor": "#F3F6FA",
+    "backgroundColor": "#F3F6FA"
   },
   "tabBar": {
     "color": "#94A3B8",
-    "selectedColor": "#38BDF8",
-    "backgroundColor": "#0F172A",
-    "borderStyle": "black",
+    "selectedColor": "#0D9488",
+    "backgroundColor": "#FFFFFF",
+    "borderStyle": "white",
     "list": [
       {
         "pagePath": "pages/index/index",
-        "text": "守护"
+        "text": "守护",
+        "iconPath": "static/tabbar/home.png",
+        "selectedIconPath": "static/tabbar/home_active.png"
       },
       {
         "pagePath": "pages/events/events",
-        "text": "告警闭环"
+        "text": "告警闭环",
+        "iconPath": "static/tabbar/alert.png",
+        "selectedIconPath": "static/tabbar/alert_active.png"
       },
       {
         "pagePath": "pages/report/report",
-        "text": "AI报告"
+        "text": "AI报告",
+        "iconPath": "static/tabbar/report.png",
+        "selectedIconPath": "static/tabbar/report_active.png"
       },
       {
         "pagePath": "pages/devices/devices",
-        "text": "设备关怀"
+        "text": "设备关怀",
+        "iconPath": "static/tabbar/device.png",
+        "selectedIconPath": "static/tabbar/device_active.png"
       }
     ]
   }

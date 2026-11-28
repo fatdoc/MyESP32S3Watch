@@ -12,7 +12,7 @@
 #include "Inc/mpu6050.h"       /* 加速度读取 */
 #include "Inc/buzzer.h"        /* Buzzer_On / Buzzer_Off */
 #include "Inc/music.h"         /* 放音乐时先停，避免抢 PWM */
-#include "Inc/iot_cloud.h"     /* 《颐护智联》跌倒/取消事件实时上报 EMQX */
+#include "Inc/iot_cloud.h"     /* 联调：跌倒事件上报 yihu/watch/{dev}/event */
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "nvs.h"
@@ -120,7 +120,6 @@ void Fall_Ack(void)
         s_alarm_active = false;
         Buzzer_Off();
         ESP_LOGI(TAG, "跌倒报警已被用户确认");
-        IOT_Publish_FallEvent("canceled", "长者在腕表端点击了「我没事」取消报警");
     }
     s_alert_ready = false;   /* 连带把还没弹出来的弹窗事件一起撤掉 */
 }
@@ -139,8 +138,8 @@ bool Fall_TakeAlert(char *buf, size_t len)
     return true;
 }
 
-/* 确认跌倒：弹窗 + 蜂鸣循环 */
-static void fall_trigger(void)
+/* 确认跌倒：弹窗 + 蜂鸣循环 + 上报后端 */
+static void fall_trigger(float freefall_g, float impact_g, uint32_t still_ms)
 {
     s_alarm_active = true;
     s_alert_ready = true;
@@ -148,7 +147,9 @@ static void fall_trigger(void)
     s_cooldown_until = xTaskGetTickCount() + pdMS_TO_TICKS(FALL_COOLDOWN_MS);
 
     ESP_LOGW(TAG, "检测到跌倒，启动报警（蜂鸣 + 弹窗）");
-    IOT_Publish_FallEvent("escalated", "腕表检测到疑似跌倒：自由落体→落地冲击→静止确认");
+
+    /* 联调：把三段式判据的实测值一起发给后端（仅 IOT_USE_EMQX_BROKER=1 时真正发出） */
+    IOT_PublishFallEvent(freefall_g, impact_g, still_ms);
 
     /* 音乐任务每 20ms 会关一次 PWM，先停掉，否则报警声被掐断 */
     if (Music_IsPlaying()) {
@@ -175,6 +176,8 @@ static void fall_task(void *arg)
     uint32_t ff_tick = 0;      /* 自由落体开始时刻 */
     uint32_t imp_tick = 0;     /* 冲击时刻 */
     uint32_t still_ms = 0;     /* 冲击后累计静止时长 */
+    float ff_mag = 0.0f;       /* 自由落体时的最小模长（上报用） */
+    float imp_mag = 0.0f;      /* 冲击时的最大模长（上报用） */
 
     ESP_LOGI(TAG, "跌倒检测任务启动（50Hz，自由落体 %.2fg / 冲击 %.2fg）",
              (double)FALL_FREEFALL_G, (double)FALL_IMPACT_G);
@@ -212,6 +215,7 @@ static void fall_task(void *arg)
             if (mag < FALL_FREEFALL_G) {
                 st = FALL_FREEFALL;
                 ff_tick = now;
+                ff_mag = mag;
                 ESP_LOGD(TAG, "自由落体开始 mag=%.2fg", (double)mag);
             }
             break;
@@ -224,6 +228,7 @@ static void fall_task(void *arg)
                 if ((int32_t)(now - ff_tick) >= (int32_t)pdMS_TO_TICKS(FALL_FREEFALL_MIN_MS)) {
                     st = FALL_CONFIRM;
                     imp_tick = now;
+                    imp_mag = mag;
                     still_ms = 0;
                     ESP_LOGD(TAG, "检测到冲击 mag=%.2fg", (double)mag);
                 } else {
@@ -239,10 +244,12 @@ static void fall_task(void *arg)
                 still_ms += FALL_SAMPLE_MS;
                 if (still_ms >= FALL_STILL_MS) {
                     st = FALL_IDLE;
-                    fall_trigger();
+                    fall_trigger(ff_mag, imp_mag, still_ms);
                 }
             } else if (mag > FALL_IMPACT_G) {
                 still_ms = 0;                 /* 二次冲击：静止计时重来 */
+                if (mag > imp_mag)
+                    imp_mag = mag;
             } else {
                 still_ms = 0;                 /* 有明显动作：不判跌倒 */
             }

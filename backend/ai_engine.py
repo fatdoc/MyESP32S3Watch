@@ -103,3 +103,97 @@ def generate_care_report(dev_id: str, period: str = "daily") -> Dict[str, Any]:
         "baseline": base["baseline"],
         "disclaimer": AI_REPORT_DISCLAIMER,
     }
+
+
+def generate_custom_ai_report(dev_id: str, focus: str = "daily", question: str = "") -> Dict[str, Any]:
+    """根据用户选择的专项主题与自定义提问，生成结构化可解释 AI 康养报告。"""
+    dev = db.get_device(dev_id) or {"elder_name": "张爷爷", "latest": {}}
+    latest = dev.get("latest") or {}
+    base = compute_personal_baseline(dev_id)
+    events = [e for e in db.list_events(limit=30) if e["dev_id"] == dev_id]
+    pending_cnt = sum(1 for e in events if e["status"] in ("pending", "contacted"))
+    fall_cnt = sum(1 for e in events if e["event_type"] == "fall_suspected")
+
+    hr_b = base["baseline"]["heart_rate"]
+    sp_b = base["baseline"]["spo2"]
+    st_b = base["baseline"]["step_count"]
+    temp_b = base["baseline"]["body_temp"]
+    elder = dev.get("elder_name", "张爷爷")
+
+    focus_meta = {
+        "daily": ("今日综合康养速览", "综合当前体征与近 7 天基线"),
+        "weekly": ("近 7 天趋势深度周报", "基于连续时序均值与波动标准差"),
+        "sleep": ("睡眠与夜间心率专项分析", "结合姿态睡眠分期与静息心率特征"),
+        "fall_review": ("居家跌倒与安全风险复盘", "结合六轴姿态事件与活动量变化"),
+    }
+    title_suffix, method_desc = focus_meta.get(focus, focus_meta["daily"])
+
+    cur_hr = latest.get("heart_rate") or int(hr_b["mean"] or 74)
+    cur_spo2 = latest.get("spo2") or int(sp_b["mean"] or 98)
+    cur_steps = latest.get("step_count") or int(st_b["mean"] or 3460)
+    cur_sleep = latest.get("sleep_minutes") or 430
+    cur_deep = latest.get("deep_sleep_minutes") or 115
+    deep_ratio = round((cur_deep / cur_sleep) * 100, 1) if cur_sleep else 26.0
+
+    sections: List[Dict[str, str]] = []
+    if focus == "sleep":
+        sections.append({
+            "heading": "睡眠结构评估",
+            "content": f"昨晚累计睡眠 {cur_sleep} 分钟（约 {cur_sleep/60:.1f} 小时），其中深睡 {cur_deep} 分钟（占比 {deep_ratio}%）。长者深睡比例处于{'良好' if deep_ratio >= 20 else '偏低'}区间，夜间翻身与姿态切换频率平稳。",
+        })
+        sections.append({
+            "heading": "静息心率节律",
+            "content": f"个人心率稳态基线为 {hr_b['low']}~{hr_b['high']} BPM（均值 {hr_b['mean']}），最新观测 {cur_hr} BPM，未见持续性夜间心动过速线索。",
+        })
+    elif focus == "fall_review":
+        sections.append({
+            "heading": "姿态与跌倒事件回溯",
+            "content": f"近期系统共记录 {len(events)} 条安全事件，其中疑似跌倒 {fall_cnt} 条、待跟进工单 {pending_cnt} 条。腕表三段式跌倒判定（自由落体→冲击→静止）与家庭应急终端声光联动链路处于就绪状态。",
+        })
+        sections.append({
+            "heading": "活动能力与防跌建议",
+            "content": f"日均活动约 {st_b['mean']} 步（当前 {cur_steps} 步）。建议重点检查卫生间与床边防滑垫、夜间起夜小夜灯照明，并在腕表保持开启跌倒检测开关。",
+        })
+    else:
+        sections.append({
+            "heading": "多模态体征基线对比",
+            "content": f"心率当前 {cur_hr} BPM（个人基线 {hr_b['mean']}±{hr_b['std']}）、血氧 {cur_spo2}%（均值 {sp_b['mean']}%）、体表温度均值 {temp_b['mean']}℃，今日步数 {cur_steps} 步。",
+        })
+        sections.append({
+            "heading": "异常线索与事件状态",
+            "content": " ".join(base["clues"]) + f" 当前未闭环告警工单 {pending_cnt} 条。",
+        })
+
+    if question and question.strip():
+        q = question.strip()
+        if any(k in q for k in ("散步", "出门", "运动", "锻炼")):
+            ans = f"结合当前心率 {cur_hr} BPM、血氧 {cur_spo2}% 及基线状态，目前节律平稳，适合在白天光线良好时段进行 20~30 分钟慢走散步，建议佩戴好腕表并随身携带饮水。"
+        elif any(k in q for k in ("心率", "心跳", "高", "低")):
+            ans = f"当前心率 {cur_hr} BPM，个人 7 天稳态区间为 {hr_b['low']}~{hr_b['high']} BPM。若单次读数偏高，建议静坐 3 分钟并贴紧表带复测；若持续超限或伴随胸闷头晕，请及时联系家属或就医。"
+        elif any(k in q for k in ("睡", "失眠", "熬夜")):
+            ans = f"近期记录睡眠约 {cur_sleep/60:.1f} 小时、深睡占比 {deep_ratio}%。建议睡前 1 小时减少强光刺激，使用腕表长按进入低功耗睡眠监测模式以获得更完整分期。"
+        else:
+            ans = f"针对您关注的「{q}」：当前长者整体体征处于个人基线范围内（心率 {cur_hr} BPM / 血氧 {cur_spo2}% / 步数 {cur_steps} 步），建议持续保持每日早晚静息测量并关注趋势变化。"
+        sections.append({"heading": f"AI 针对性解答：{q}", "content": ans})
+
+    risk_level = "需重点关注" if pending_cnt > 0 else "平稳"
+    plain_lines = [
+        f"【{elder} · {title_suffix}】",
+        f"评估结论：{risk_level}（{method_desc}）",
+    ]
+    for s in sections:
+        plain_lines.append(f"\n■ {s['heading']}\n{s['content']}")
+    plain_lines.append(f"\n{AI_REPORT_DISCLAIMER}")
+
+    return {
+        "dev_id": dev_id,
+        "elder_name": elder,
+        "focus": focus,
+        "question": question,
+        "title": f"{elder} · {title_suffix}",
+        "risk_level": risk_level,
+        "generated_at": db.now_ms(),
+        "sections": sections,
+        "plain_text": "\n".join(plain_lines),
+        "disclaimer": AI_REPORT_DISCLAIMER,
+    }

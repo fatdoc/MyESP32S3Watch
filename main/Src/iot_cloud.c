@@ -75,10 +75,12 @@ static const char *TAG = "iot_cloud"; // 日志标签，统一用于 ESP_LOG 打
 /* OTA 通知：平台在创建升级任务后向 inform 下发通知，设备必须在 20 秒内回 reply */
 #define IOT_TOPIC_OTA_INFORM       "$sys/" IOT_PRODUCT_ID "/" IOT_DEVICE_NAME "/ota/inform"
 #define IOT_TOPIC_OTA_INFORM_REPLY "$sys/" IOT_PRODUCT_ID "/" IOT_DEVICE_NAME "/ota/inform_reply"
-/* 《颐护智联》局域网 EMQX 标准 Topic（状态遗嘱 / 跌倒事件 / 指令下行） */
-#define YIHU_TOPIC_STATUS          "yihu/status/" IOT_DEVICE_NAME
-#define YIHU_TOPIC_EVENT           "yihu/watch/" IOT_DEVICE_NAME "/event"
-#define YIHU_TOPIC_CMD             "yihu/watch/" IOT_DEVICE_NAME "/cmd"
+
+/* ---- 颐护智联联调 Topic（模式 B）：在线状态 / 疑似跌倒等事件 ----
+ * 只在 IOT_USE_EMQX_BROKER=1 时使用；模式 A（$sys/... 体征上报）仍然走上面的 Topic，
+ * 后端兼容模式 A，所以体征上报一行都不用改。 */
+#define IOT_TOPIC_LOCAL_STATUS     "yihu/status/" IOT_DEVICE_NAME
+#define IOT_TOPIC_LOCAL_EVENT      "yihu/watch/" IOT_DEVICE_NAME "/event"
 #define IOT_REPORT_INTERVAL_MS  5000   /* 属性上报间隔默认值 ms；实际用 s_report_interval_ms */
 #define IOT_REPORT_SEC_MIN      5      /* 可配范围：5~300 秒（省 OneNET 额度就调大） */
 #define IOT_REPORT_SEC_MAX      300
@@ -331,6 +333,10 @@ static void sntp_sync_cb(struct timeval *tv)
         ESP_LOGI(TAG, "时间已写入外部 RTC");
 }
 
+#if !IOT_USE_EMQX_BROKER
+/* 局域网 EMQX 是匿名的，不需要 token，这一段只在 OneNET 模式编译，
+ * 免得 static 函数没用上被 -Werror=all 判成错误。 */
+
 /* 把 base64 里的 + / = 转成 %2B %2F %3D（token 要求 URL 编码） */
 static void url_escape_b64(const char *in, char *out, size_t out_size)
 {
@@ -393,6 +399,7 @@ static bool onenet_build_token(char *out, size_t out_size)
              IOT_PRODUCT_ID, IOT_DEVICE_NAME, et, sign_esc);
     return true;
 }
+#endif /* !IOT_USE_EMQX_BROKER */
 
 /** WiFi/IP 事件：STA 连接、断线重试、获 IP 后 SNTP */
 static void wifi_event_handler(void *arg, esp_event_base_t event_base,
@@ -837,13 +844,26 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
                 esp_mqtt_client_subscribe(ev->client, IOT_TOPIC_SET, 1);
                 esp_mqtt_client_subscribe(ev->client, IOT_TOPIC_OTA_INFORM, 1);
                 esp_mqtt_client_subscribe(ev->client, IOT_TOPIC_POST_REPLY, 1);
-                esp_mqtt_client_subscribe(ev->client, YIHU_TOPIC_CMD, 1);
+                ESP_LOGI(TAG, "MQTT 已连接，已订阅 %s / ota/inform / post/reply", IOT_TOPIC_SET);
+
+#if IOT_USE_EMQX_BROKER
+                /* 联调：上线立刻发一条 retained 在线状态（遗嘱里发的是 offline），
+                 * 后端靠 yihu/status/{dev} 判在线/离线，不用再加心跳。 */
                 {
-                    char st_msg[96];
-                    snprintf(st_msg, sizeof(st_msg), "{\"online\":true,\"fw\":\"%s\"}", OTA_CurrentVersion());
-                    esp_mqtt_client_publish(ev->client, YIHU_TOPIC_STATUS, st_msg, 0, 1, 1);
+                    char ipstr[16] = "-";
+                    esp_netif_t *sta = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+                    esp_netif_ip_info_t ipi;
+                    if (sta != NULL && esp_netif_get_ip_info(sta, &ipi) == ESP_OK && ipi.ip.addr != 0)
+                        snprintf(ipstr, sizeof(ipstr), IPSTR, IP2STR(&ipi.ip));
+
+                    char online[96];
+                    snprintf(online, sizeof(online),
+                             "{\"online\":true,\"fw\":\"%s\",\"ip\":\"%s\"}",
+                             OTA_CurrentVersion(), ipstr);
+                    esp_mqtt_client_publish(ev->client, IOT_TOPIC_LOCAL_STATUS, online, 0, 1, 1);
+                    ESP_LOGI(TAG, "上线状态已发布 %s -> %s", online, IOT_TOPIC_LOCAL_STATUS);
                 }
-                ESP_LOGI(TAG, "MQTT 已连接，已订阅 %s / %s", IOT_TOPIC_SET, YIHU_TOPIC_CMD);
+#endif
             }
             break;
         case MQTT_EVENT_DISCONNECTED:
@@ -898,8 +918,7 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_
                     break;
                 }
 
-                if (strstr(ev->topic, "/thing/property/set") == NULL &&
-                    strstr(ev->topic, "/cmd") == NULL)
+                if (strstr(ev->topic, "/thing/property/set") == NULL)
                     break;
                 /* 分片消息不处理（阈值 payload 很小，正常都是一帧收完） */
                 if (ev->data_len != ev->total_data_len) {
@@ -1007,6 +1026,68 @@ static void mqtt_publish_deep_sleep(int deep_min)
              ++s_deep_id, deep_min);
     if (esp_mqtt_client_publish(s_mqtt_client, IOT_TOPIC_POST, buf, 0, 1, 0) >= 0)
         s_last_deep_min = deep_min;   /* 发成功才记录，失败下一轮重试 */
+}
+
+/* ------------------------------------------------------------------
+ *  颐护智联联调：事件上报（模式 B）
+ * ------------------------------------------------------------------ */
+
+/** 发布一条事件到 yihu/watch/{dev}/event。
+ *  type     : fall_suspected / sos / hr_abnormal / spo2_low / sensor_fault
+ *  stage    : local_confirm / canceled / escalated
+ *  severity : critical / warning / info
+ *  evidence : 直接拼进 JSON 的片段（自带花括号），没有就传 NULL
+ *  非联调模式（IOT_USE_EMQX_BROKER=0）下是空函数，调用点不用改。
+ */
+void IOT_PublishEvent(const char *type, const char *stage, const char *severity, const char *evidence)
+{
+#if IOT_USE_EMQX_BROKER
+    if (type == NULL || s_mqtt_client == NULL || !s_mqtt_connected) {
+        ESP_LOGW(TAG, "事件 %s 未发送（MQTT 未连接）", (type != NULL) ? type : "?");
+        return;
+    }
+
+    static unsigned int s_evt_seq = 0;   /* 本机自增序号，保证 event_id 不重复 */
+    char evt_id[48];
+    snprintf(evt_id, sizeof(evt_id), "EVT-%s-%u", IOT_DEVICE_NAME, ++s_evt_seq);
+
+    long long ts_ms = (long long)time(NULL) * 1000LL;
+    if (ts_ms < 1600000000000LL)
+        ts_ms = 0;   /* SNTP 还没对上：ts 交 0，让后端按服务器时间入库 */
+
+    char buf[384];
+    if (evidence != NULL && evidence[0] != '\0') {
+        snprintf(buf, sizeof(buf),
+                 "{\"event_id\":\"%s\",\"type\":\"%s\",\"stage\":\"%s\",\"severity\":\"%s\",\"ts\":%lld,\"evidence\":%s}",
+                 evt_id, type,
+                 (stage != NULL) ? stage : "escalated",
+                 (severity != NULL) ? severity : "critical",
+                 ts_ms, evidence);
+    } else {
+        snprintf(buf, sizeof(buf),
+                 "{\"event_id\":\"%s\",\"type\":\"%s\",\"stage\":\"%s\",\"severity\":\"%s\",\"ts\":%lld}",
+                 evt_id, type,
+                 (stage != NULL) ? stage : "escalated",
+                 (severity != NULL) ? severity : "critical",
+                 ts_ms);
+    }
+
+    int mid = esp_mqtt_client_publish(s_mqtt_client, IOT_TOPIC_LOCAL_EVENT, buf, 0, 1, 0);
+    ESP_LOGW(TAG, "事件已上报 type=%s msg_id=%d topic=%s", type, mid, IOT_TOPIC_LOCAL_EVENT);
+#else
+    (void)type; (void)stage; (void)severity; (void)evidence;
+#endif
+}
+
+/** 疑似跌倒事件：把三段式判据的实测值一起带上，后端好判断严重程度 */
+void IOT_PublishFallEvent(float freefall_g, float impact_g, uint32_t still_ms)
+{
+    char ev[192];
+    snprintf(ev, sizeof(ev),
+             "{\"freefall_g\":%.2f,\"impact_g\":%.2f,\"still_sec\":%.1f,"
+             "\"summary\":\"自由落体→落地冲击→静止\"}",
+             (double)freefall_g, (double)impact_g, (double)still_ms / 1000.0);
+    IOT_PublishEvent("fall_suspected", "escalated", "critical", ev);
 }
 
 /** 单独上报 blank_sec（自动息屏秒数）。
@@ -1355,24 +1436,10 @@ static void iot_report_task(void *pvParameters)
     /* 等待 WiFi 就绪（拿到 IP 或已放弃重连都会放行） */
     xEventGroupWaitBits(s_wifi_event_group, WIFI_WAIT_DONE_BIT, pdFALSE, pdFALSE, portMAX_DELAY); // 阻塞等待 WiFi 就绪
 
-#if IOT_USE_LOCAL_EMQX
-    /* 《颐护智联》局域网 EMQX 模式：跳过 60 秒 SNTP 阻塞与 OneNET token 签名，连上 WiFi 立刻直连 */
-    (void)onenet_build_token;
-    char broker_uri[160];
-    snprintf(broker_uri, sizeof(broker_uri), "mqtt://%s:%d", IOT_SERVER, IOT_SERVER_PORT);
-
-    ESP_LOGI(TAG, "MQTT(本地EMQX) connect: %s:%d clientId=%s", IOT_SERVER, IOT_SERVER_PORT, IOT_DEVICE_NAME);
-
-    esp_mqtt_client_config_t mqtt_cfg = {
-        .broker.address.uri = broker_uri,
-        .credentials.client_id = IOT_DEVICE_NAME,
-        .session.keepalive = 60,
-        .session.last_will.topic = YIHU_TOPIC_STATUS,
-        .session.last_will.msg = "{\"online\":false,\"reason\":\"lwt\"}",
-        .session.last_will.qos = 1,
-        .session.last_will.retain = 1,
-        .buffer.size = 4096,
-    };
+#if IOT_USE_EMQX_BROKER
+    /* 局域网 EMQX：匿名登录，不需要 token，也不用等 SNTP 校时（省掉最长 60 秒的开机等待） */
+    char password[220] = "";
+    ESP_LOGI(TAG, "联调模式：局域网 EMQX %s:%d（匿名）", IOT_SERVER, IOT_SERVER_PORT);
 #else
     /* OneNET MQTT 三元组：clientId=设备名，username=产品ID，password=设备级 token
      * token 里的 et 必须是“当前真实时间”之后，所以先等 SNTP 校时完成（最多 60 秒） */
@@ -1388,6 +1455,7 @@ static void iot_report_task(void *pvParameters)
         vTaskDelete(NULL);
         return;
     }
+#endif
 
     char broker_uri[160]; // 接入地址
     snprintf(broker_uri, sizeof(broker_uri), "mqtt://%s:%d", IOT_SERVER, IOT_SERVER_PORT);
@@ -1398,12 +1466,22 @@ static void iot_report_task(void *pvParameters)
     esp_mqtt_client_config_t mqtt_cfg = { // MQTT 配置结构体
         .broker.address.uri = broker_uri, // mqtt://域名:1883
         .credentials.client_id = IOT_DEVICE_NAME, // clientId = 设备名称
-        .credentials.username = IOT_PRODUCT_ID,   // username = 产品ID
+        .credentials.username = IOT_MQTT_USERNAME, // 云端=产品ID；局域网 EMQX 匿名=NULL
         .credentials.authentication.password = password, // password = token（不是原始密钥）
         .session.keepalive = 120, // keepalive 秒数
         .buffer.size = 4096,      // 收 2000 字网页消息（单帧约 2KB），默认 1KB 会分片
-    };
+#if IOT_USE_EMQX_BROKER
+        /* 遗嘱（LWT）：设备异常掉线/断电时，由 broker 代发 retained 的离线状态。
+         * 后端订阅 yihu/status/# 就能知道"这表失联了"，不用等超时。 */
+        .session.last_will = {
+            .topic = IOT_TOPIC_LOCAL_STATUS,
+            .msg = "{\"online\":false,\"reason\":\"lwt\"}",
+            .msg_len = 0,   /* 0 = 自动用 strlen */
+            .qos = 1,
+            .retain = 1,
+        },
 #endif
+    };
 
     s_mqtt_client = esp_mqtt_client_init(&mqtt_cfg); // 创建 MQTT 客户端
     if (!s_mqtt_client) {
@@ -1843,27 +1921,4 @@ bool IOT_Cloud_SetVitals(int sbp, int dbp, float blood_sugar_mmol)
 bool IOT_Cloud_IsConnected(void)
 {
     return s_mqtt_connected; // 返回 MQTT 当前连接状态
-}
-
-/** 《颐护智联》上报疑似跌倒 / 取消报警事件到 yihu/watch/<dev>/event */
-bool IOT_Publish_FallEvent(const char *stage, const char *summary)
-{
-    if (!s_mqtt_client || !s_mqtt_connected) {
-        ESP_LOGW(TAG, "MQTT 未连接，跌倒事件暂未发出 (stage=%s)", stage ? stage : "");
-        return false;
-    }
-    const char *st = (stage != NULL && stage[0] != '\0') ? stage : "escalated";
-    const char *sm = (summary != NULL) ? summary : "疑似跌倒事件";
-    char payload[384];
-    snprintf(payload, sizeof(payload),
-             "{\"type\":\"fall_suspected\",\"stage\":\"%.16s\",\"severity\":\"critical\","
-             "\"evidence\":{\"summary\":\"%.160s\"}}",
-             st, sm);
-    int mid = esp_mqtt_client_publish(s_mqtt_client, YIHU_TOPIC_EVENT, payload, 0, 1, 0);
-    if (mid < 0) {
-        ESP_LOGE(TAG, "跌倒事件上报失败");
-        return false;
-    }
-    ESP_LOGW(TAG, "已上报跌倒事件 -> %s (%s)", YIHU_TOPIC_EVENT, st);
-    return true;
 }
